@@ -240,10 +240,16 @@ export function useNotebookRepository(onAnnounce?: (msg: string) => void) {
         'Signed in with Google. You can now submit or update your NotebookLM links.'
       );
     } catch (err) {
-      const msg =
-        err instanceof Error && err.message.includes('popup-closed-by-user')
-          ? 'Sign-in cancelled.'
-          : 'Could not complete Google sign-in. Please allow popups and try again.';
+      const errMsg = err instanceof Error ? err.message : '';
+      let msg =
+        'Could not complete Google sign-in. Please allow popups and try again.';
+      if (errMsg.includes('popup-closed-by-user')) {
+        msg = 'Sign-in cancelled.';
+      } else if (errMsg.includes('unauthorized-domain')) {
+        const host =
+          typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+        msg = `Google Sign-In is not yet authorized for "${host}". Add "${host}" in Firebase Console → Authentication → Settings → Authorized domains.`;
+      }
       onAnnounce?.(msg);
       throw new Error(msg);
     }

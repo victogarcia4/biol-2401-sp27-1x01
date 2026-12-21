@@ -9,3 +9,5 @@ coverage/
 # FERPA Privacy Protection: Never commit raw grade exports with student names
 *GradesExport*.csv
 public/assets/aistudio/*GradesExport*.csv
+# Ignore AI Studio bun.lock so Netlify uses npm without Bun lockfile v2 errors
+bun.lock

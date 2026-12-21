@@ -5,22 +5,46 @@ import path from 'path';
 import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
+  const rootDir = import.meta.dirname;
   return {
+    base: '/',
+    build: {
+      outDir: 'dist',
+      emptyOutDir: true,
+      sourcemap: false,
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              {
+                name: 'vendor-firebase',
+                test: /[\\/]node_modules[\\/](firebase|@firebase)[\\/]/,
+              },
+              {
+                name: 'vendor-react',
+                test: /[\\/]node_modules[\\/](react|react-dom|lucide-react)[\\/]/,
+              },
+            ],
+          },
+        },
+      },
+    },
     plugins: [
       react(),
       tailwindcss(),
       // Copies src/assets into dist/ so root-relative URLs still resolve
-      // in production builds, and strips any raw GradesExport CSV from dist/
-      // to guarantee FERPA student privacy on Netlify deployments.
+      // in production builds, and strips all raw CSV/HTML attachments
+      // (including *GradesExport*.csv) from dist/assets/aistudio/ so only
+      // public brand/credit images are deployed to Netlify.
       {
-        name: 'copy-unbundled-src-assets',
+        name: 'prepare-netlify-dist-assets',
         apply: 'build',
         closeBundle(error?: Error): void {
           if (error) {
             return;
           }
-          const distDir = path.resolve(__dirname, 'dist');
-          const srcAssets = path.resolve(__dirname, 'src/assets');
+          const distDir = path.resolve(rootDir, 'dist');
+          const srcAssets = path.resolve(rootDir, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
@@ -28,7 +52,12 @@ export default defineConfig(() => {
           const distAiStudioAssets = path.resolve(distDir, 'assets/aistudio');
           if (fs.existsSync(distAiStudioAssets)) {
             for (const file of fs.readdirSync(distAiStudioAssets)) {
-              if (file.includes('GradesExport')) {
+              const lower = file.toLowerCase();
+              if (
+                lower.includes('gradesexport') ||
+                lower.endsWith('.csv') ||
+                lower.endsWith('.html')
+              ) {
                 fs.rmSync(path.join(distAiStudioAssets, file), {force: true});
               }
             }
@@ -42,7 +71,7 @@ export default defineConfig(() => {
     resolve: {
       dedupe: ['react', 'react-dom'],
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(rootDir, '.'),
       },
     },
     server: {
