@@ -1,0 +1,299 @@
+@import "tailwindcss";
+
+:root {
+  /* Lone Star College Official Brand Palette (PMS 540 Blue, PMS 201 Red, Tan, Light Blue) */
+  --lsc-blue: #003768;
+  --lsc-blue-deep: #002549;
+  --lsc-red: #b30838;
+  --lsc-red-deep: #8c062b;
+  --lsc-tan: #f1c585;
+  --lsc-tan-ink: #5a3c0c;
+  --lsc-light-blue: #c7eafb;
+
+  /* 60-30-10 Structural Neutrals (Cool-tinted academic paper) */
+  --paper: #ffffff;
+  --paper-2: #f4f8fc;
+  --paper-3: #e7f3fc;
+  --ink: #122334;
+  --muted: #4b5d6e;
+  --border: #cbd8e4;
+  --border-strong: #687b8b;
+
+  /* Typography Tokens (Matching ap1-fall2026-notebook-lm.vercel.app) */
+  --font-display: "Bricolage Grotesque", system-ui, -apple-system, sans-serif;
+  --font-body: "Hanken Grotesk", system-ui, -apple-system, sans-serif;
+  --font-mono: "Spline Sans Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Accessibility Dynamic Tokens */
+  --lsc-text-scale: 1;
+  --lsc-letter-spacing: normal;
+  --lsc-word-spacing: normal;
+  --lsc-line-height: 1.6;
+}
+
+html {
+  scroll-behavior: smooth;
+  font-size: calc(100% * var(--lsc-text-scale, 1));
+}
+
+body {
+  margin: 0;
+  background-color: var(--paper-2);
+  color: var(--ink);
+  font-family: var(--font-body);
+  line-height: var(--lsc-line-height, 1.6);
+  letter-spacing: var(--lsc-letter-spacing, normal);
+  word-spacing: var(--lsc-word-spacing, normal);
+  overflow-x: hidden;
+  padding-bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+}
+
+html[data-readable-font="true"] body,
+html[data-readable-font="true"] h1,
+html[data-readable-font="true"] h2,
+html[data-readable-font="true"] h3,
+html[data-readable-font="true"] h4 {
+  font-family: "Atkinson Hyperlegible", Arial, sans-serif;
+}
+
+h1,
+h2,
+h3,
+.font-display {
+  font-family: var(--font-display);
+  text-wrap: balance;
+}
+
+code,
+pre,
+.font-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Skip Navigation Link (WCAG 2.4.1) */
+.lsc-skip {
+  position: fixed;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 100;
+  transform: translateY(-220%);
+  background: var(--lsc-blue);
+  color: #ffffff;
+  font-weight: 700;
+  padding: 0.75rem 1.25rem;
+  border-radius: 0.5rem;
+  border: 2px solid #ffffff;
+  text-decoration: none;
+  box-shadow: 0 8px 24px rgba(0, 55, 104, 0.3);
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.lsc-skip:focus {
+  transform: translateY(0);
+}
+
+/* Universal Accessible Focus Ring */
+:focus-visible {
+  outline: 3px solid #ffffff;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 6px var(--lsc-blue);
+}
+
+/* Signature Animated Top Ribbon / Cintillo (GPU-composited transform only) */
+@keyframes scroll-left {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes rise-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.ribbon-track {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+  animation: scroll-left 34s linear infinite;
+}
+
+.ribbon-track:hover {
+  animation-play-state: paused;
+}
+
+.ribbon-track[data-paused="true"] {
+  animation-play-state: paused;
+}
+
+.ribbon-item {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  padding: 0.55rem 1.1rem;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+}
+
+.ribbon-item::after {
+  content: "/";
+  color: var(--lsc-light-blue);
+  padding-left: 1.1rem;
+  opacity: 0.85;
+}
+
+.ribbon-track-secondary {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+  animation: scroll-left 46s linear infinite reverse;
+}
+
+.ribbon-track-secondary[data-paused="true"],
+.ribbon-track-secondary:hover {
+  animation-play-state: paused;
+}
+
+.animate-rise {
+  animation: rise-in 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* LSC Segmented Active Button Indicator (Matching Reference Sites) */
+.lsc-tab-active {
+  background-color: var(--lsc-blue);
+  color: #ffffff;
+  border-color: var(--lsc-blue);
+  box-shadow: inset 0 -3px 0 var(--lsc-tan);
+}
+
+/* Highlight Links & Focus Mode */
+html[data-highlight-links="true"] a {
+  text-decoration: underline !important;
+  text-decoration-thickness: 0.16em !important;
+  text-underline-offset: 0.2em !important;
+  font-weight: 700;
+}
+
+html[data-highlight-links="true"] :focus-visible {
+  outline: 4px solid #000000;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 7px #ffe600;
+}
+
+/* High Contrast Mode (WCAG AAA Compliant — Matching Reference Sites) */
+html[data-high-contrast="true"] {
+  --lsc-blue: #000000;
+  --lsc-blue-deep: #000000;
+  --lsc-red: #000000;
+  --lsc-tan: #ffe600;
+  --lsc-light-blue: #ffffff;
+  --paper: #ffffff;
+  --paper-2: #ffffff;
+  --paper-3: #ffffff;
+  --ink: #000000;
+  --muted: #000000;
+  --border: #000000;
+  --border-strong: #000000;
+}
+
+html[data-high-contrast="true"] body,
+html[data-high-contrast="true"] #root :not(svg):not(svg *) {
+  box-shadow: none !important;
+  text-shadow: none !important;
+  color: #000000 !important;
+  background-color: #ffffff !important;
+  border-color: #000000 !important;
+}
+
+html[data-high-contrast="true"] :is(a, button, input, select, textarea) {
+  border: 2px solid #000000 !important;
+}
+
+html[data-high-contrast="true"] a {
+  text-decoration: underline !important;
+  font-weight: 700 !important;
+}
+
+html[data-high-contrast="true"] #root :is(button[aria-pressed="true"], button[aria-checked="true"], [data-active-control="true"]),
+html[data-high-contrast="true"] #root :is(button[aria-pressed="true"], button[aria-checked="true"], [data-active-control="true"]) :not(svg):not(svg *) {
+  background-color: #000000 !important;
+  color: #ffffff !important;
+}
+
+html[data-high-contrast="true"] svg {
+  color: inherit !important;
+}
+
+html[data-high-contrast="true"] :focus-visible {
+  outline: 4px solid #000000 !important;
+  outline-offset: 3px !important;
+  box-shadow: 0 0 0 7px #ffe600 !important;
+}
+
+/* Reduce Motion (OS preference + manual toggle) */
+html[data-reduced-motion="true"] {
+  scroll-behavior: auto !important;
+}
+
+html[data-reduced-motion="true"] *,
+html[data-reduced-motion="true"] *::before,
+html[data-reduced-motion="true"] *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto !important;
+  }
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Forced Colors / Windows High Contrast Mode */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 3px solid Highlight;
+    box-shadow: none;
+  }
+}
+
+/* Clean Print Stylesheet for Student Personal SLO Cards */
+@media print {
+  .no-print,
+  .lsc-skip {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    padding-bottom: 0 !important;
+  }
+  .print-break-avoid {
+    break-inside: avoid;
+  }
+}

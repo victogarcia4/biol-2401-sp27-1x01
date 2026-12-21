@@ -1,0 +1,208 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Hardened Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'vhgarcia100@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- Validation Blueprints (Synched with firebase-blueprint.json) ---
+    function isValidNotebook(data) {
+      return data.keys().hasAll([
+          'nlmId',
+          'sloId',
+          'chapterNumber',
+          'chapterTitle',
+          'sloTopic',
+          'sloStatement',
+          'bloomsLevel',
+          'studentCode',
+          'studentLast4',
+          'notebookUrl',
+          'deliverables',
+          'notes',
+          'authorUid',
+          'visibility',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'nlmId',
+          'sloId',
+          'chapterNumber',
+          'chapterTitle',
+          'sloTopic',
+          'sloStatement',
+          'bloomsLevel',
+          'studentCode',
+          'studentLast4',
+          'notebookUrl',
+          'deliverables',
+          'notes',
+          'authorUid',
+          'visibility',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.nlmId is string
+        && data.nlmId in ['NLM1', 'NLM2', 'NLM3', 'NLM4']
+        && data.sloId is string
+        && data.sloId.size() >= 9
+        && data.sloId.size() <= 16
+        && data.sloId.matches('^CH[0-9]{2}-SLO[0-9]{2}$')
+        && data.chapterNumber is int
+        && data.chapterNumber >= 1
+        && data.chapterNumber <= 12
+        && data.chapterTitle is string
+        && data.chapterTitle.size() >= 2
+        && data.chapterTitle.size() <= 140
+        && data.sloTopic is string
+        && data.sloTopic.size() >= 2
+        && data.sloTopic.size() <= 160
+        && data.sloStatement is string
+        && data.sloStatement.size() >= 4
+        && data.sloStatement.size() <= 320
+        && data.bloomsLevel is string
+        && data.bloomsLevel in ['Remember', 'Understand', 'Apply', 'Analyze', 'Evaluate']
+        && data.studentCode is string
+        && data.studentCode.size() >= 9
+        && data.studentCode.size() <= 12
+        && data.studentCode.matches('^Student_[0-9]{1,2}$')
+        && data.studentLast4 is string
+        && data.studentLast4.size() == 4
+        && data.studentLast4.matches('^[0-9]{4}$')
+        && data.notebookUrl is string
+        && data.notebookUrl.size() >= 12
+        && data.notebookUrl.size() <= 500
+        && data.notebookUrl.matches('^https://.+')
+        && data.deliverables is list
+        && data.deliverables.size() >= 1
+        && data.deliverables.size() <= 5
+        && data.deliverables.hasOnly(['presentation', 'flashcards', 'video', 'audio', 'infographic'])
+        && data.notes is string
+        && data.notes.size() <= 280
+        && data.authorUid is string
+        && isValidId(data.authorUid)
+        && data.visibility is string
+        && data.visibility == 'public_course'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCourseConfig(data) {
+      return data.keys().hasAll(['officialSeed', 'visibility', 'updatedByUid', 'updatedAt'])
+        && data.keys().hasOnly(['officialSeed', 'visibility', 'updatedByUid', 'updatedAt'])
+        && data.officialSeed is string
+        && data.officialSeed.size() >= 4
+        && data.officialSeed.size() <= 80
+        && data.officialSeed.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.visibility is string
+        && data.visibility == 'public_course'
+        && data.updatedByUid is string
+        && isValidId(data.updatedByUid)
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection: /notebooks/{notebookId} ---
+    match /notebooks/{notebookId} {
+      // Public course repository reads (zero PII in documents; explicit visibility check)
+      allow get: if isValidId(notebookId)
+        && existing().visibility == 'public_course';
+
+      allow list: if resource.data.visibility == 'public_course';
+
+      // Create: verified user creating their own entry, or verified instructor admin
+      allow create: if isVerifiedUser()
+        && isValidId(notebookId)
+        && isValidNotebook(incoming())
+        && notebookId == (incoming().nlmId + '_' + incoming().sloId)
+        && incoming().authorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      // Update: action-based, strict immutable fields, owner or instructor admin
+      allow update: if isVerifiedUser()
+        && isValidId(notebookId)
+        && isValidNotebook(incoming())
+        && incoming().nlmId == existing().nlmId
+        && incoming().sloId == existing().sloId
+        && incoming().chapterNumber == existing().chapterNumber
+        && incoming().chapterTitle == existing().chapterTitle
+        && incoming().sloTopic == existing().sloTopic
+        && incoming().sloStatement == existing().sloStatement
+        && incoming().bloomsLevel == existing().bloomsLevel
+        && incoming().studentCode == existing().studentCode
+        && incoming().studentLast4 == existing().studentLast4
+        && incoming().authorUid == existing().authorUid
+        && incoming().visibility == existing().visibility
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['notebookUrl', 'deliverables', 'notes', 'updatedAt'])
+        && (existing().authorUid == request.auth.uid || isAdmin());
+
+      // Delete: owner or instructor admin
+      allow delete: if isVerifiedUser()
+        && isValidId(notebookId)
+        && (existing().authorUid == request.auth.uid || isAdmin());
+    }
+
+    // --- Collection: /settings/{settingId} ---
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId)
+        && existing().visibility == 'public_course';
+
+      allow list: if false;
+
+      allow create: if isAdmin()
+        && settingId == 'courseConfig'
+        && isValidCourseConfig(incoming())
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && settingId == 'courseConfig'
+        && isValidCourseConfig(incoming())
+        && incoming().visibility == existing().visibility
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['officialSeed', 'updatedByUid', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    // --- Collection: /admins/{uid} ---
+    match /admins/{uid} {
+      allow get: if isVerifiedUser() && isValidId(uid) && request.auth.uid == uid;
+      allow list, create, update, delete: if false;
+    }
+  }
+}

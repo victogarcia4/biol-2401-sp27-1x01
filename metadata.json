@@ -1,0 +1,6 @@
+{
+  "name": "BIOL 2401 Section 1X01 · NotebookLM SLO Distribution Portal",
+  "description": "Randomized distribution of 171 Anatomy & Physiology I Student Learning Outcomes across NLM 1–4 for Lone Star College Section 1X01, with privacy-protected Student_X IDs and WCAG 2.2 AA accessibility.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
