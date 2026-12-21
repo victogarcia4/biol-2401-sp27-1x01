@@ -1,5 +1,7 @@
 # BIOL 2401 (Sections 1101, 1201, 1501 & 1X01) · NotebookLM SLO Distribution & Repository
 
+**Live Portal:** https://biol-2401-sp27-nlm.netlify.app/
+
 An English-language, WCAG 2.2 Level AA accessible web portal built for **Lone Star College–North Harris** (`BIOL 2401 — Human Anatomy & Physiology I`, **Chapters 1–12**).
 
 ## Key Features

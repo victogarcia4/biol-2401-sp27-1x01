@@ -4,6 +4,7 @@
 **Sections Included:** `1101`, `1201`, `1501`, `1X01`  
 **Institution:** Lone Star College–North Harris  
 **Instructor / Owner:** Dr. Victor Garcia Martinez, MSN-FNP, RN (`vhgarcia100@gmail.com`)  
+**Live Netlify URL:** https://biol-2401-sp27-nlm.netlify.app/  
 **Stack:** React 19 · TypeScript · Vite 8 · Tailwind CSS 4 · Firebase Auth (Google) · Cloud Firestore · Netlify / GitHub  
 
 ---
@@ -122,7 +123,7 @@ git push
    - Optional secondary admin registry; admin-only access.
 
 ### Critical Note for Netlify Production Domain (Firebase Auth)
-When deploying to a custom Netlify domain (e.g., `https://your-site.netlify.app`), add that domain to **Firebase Console → Authentication → Settings → Authorized domains** so Google Sign-In works seamlessly on Netlify.
+Add `biol-2401-sp27-nlm.netlify.app` to **Firebase Console → Authentication → Settings → Authorized domains** (project `gen-lang-client-0000247930`) so Google Sign-In works seamlessly on `https://biol-2401-sp27-nlm.netlify.app/`.
 
 ### Re-deploying Firestore Rules (If Moving to a New Firebase Project)
 If you ever migrate this repo to a different Firebase project:
