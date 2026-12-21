@@ -6,14 +6,15 @@ interface TopRibbonProps {
 }
 
 const RIBBON_ITEMS = [
-  'BIOL 2401 · Section 1X01 (8W4)',
+  'BIOL 2401 · Sections 1101 · 1201 · 1501 · 1X01',
+  '100% Coverage of All 171 SLOs (Chapters 1–12)',
   '1 Assigned SLO per Student per NLM Period (4 Total)',
-  'NLM 1: Ch 1–3 (27 Assigned)',
-  'NLM 2: Ch 4–6 (27 Assigned)',
-  'NLM 3: Ch 7–9 (27 Assigned)',
-  'NLM 4: Ch 10–12 (27 Assigned)',
-  'Shared Class NotebookLM Study Repository',
-  'Privacy Protected: Student_X + Last 4 ID Digits Only',
+  'NLM 1: Ch 1–3 (42/42 SLOs Covered)',
+  'NLM 2: Ch 4–6 (33/33 SLOs Covered)',
+  'NLM 3: Ch 7–9 (40/40 SLOs Covered)',
+  'NLM 4: Ch 10–12 (56/56 SLOs Covered)',
+  'Shared 4-Section NotebookLM Study Repository',
+  'FERPA Protected: Student_X + Last 4 ID Digits Only',
   'Lone Star College–North Harris',
 ];
 

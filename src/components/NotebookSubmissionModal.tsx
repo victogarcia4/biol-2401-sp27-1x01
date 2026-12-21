@@ -115,6 +115,7 @@ export function NotebookSubmissionModal({
     setSubmitting(true);
     try {
       await onSave({
+        sectionId: assignment.sectionId,
         nlmId: assignment.nlmId,
         slo: assignment.slo,
         student: assignment.student,
@@ -139,7 +140,7 @@ export function NotebookSubmissionModal({
     setSubmitting(true);
     setErrorMsg(null);
     try {
-      await onDelete(existingRecord.id);
+      await onDelete(assignment.notebookKey);
       onClose();
     } catch (err) {
       setErrorMsg(
@@ -169,8 +170,9 @@ export function NotebookSubmissionModal({
         <div className="bg-[var(--lsc-blue)] text-white px-6 py-4 flex items-start justify-between gap-4 border-b-4 border-[var(--lsc-tan)]">
           <div>
             <p className="font-mono text-xs font-bold text-[var(--lsc-tan)] m-0">
-              {assignment.nlmId} · CH {assignment.slo.chapterCode} · SLO{' '}
-              {assignment.slo.sloNumber} · {assignment.student.identifier}
+              Section {assignment.sectionId} · {assignment.nlmId} · CH{' '}
+              {assignment.slo.chapterCode} · SLO {assignment.slo.sloNumber} ·{' '}
+              {assignment.student.identifier}
             </p>
             <h2
               id="submit-notebook-title"
@@ -217,7 +219,7 @@ export function NotebookSubmissionModal({
                 link to the class repository. Your name and email are{' '}
                 <strong>never displayed or stored publicly</strong> — only your{' '}
                 <span className="font-mono font-bold">
-                  {assignment.student.identifier}
+                  Section {assignment.sectionId} · {assignment.student.identifier}
                 </span>{' '}
                 label appears on the repository card.
               </p>
@@ -393,7 +395,7 @@ export function NotebookSubmissionModal({
                   <span className="text-xs text-[var(--muted)]">
                     Published anonymously as{' '}
                     <strong className="font-mono text-[var(--ink)]">
-                      {assignment.student.identifier}
+                      Sec {assignment.sectionId} · {assignment.student.identifier}
                     </strong>
                   </span>
                 )}

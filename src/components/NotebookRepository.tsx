@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import {useMemo, useState} from 'react';
 import {NLM_ACTIVITIES, type NlmActivityId} from '../data/slos';
+import {SECTIONS, type SectionId} from '../data/students';
 import type {NotebookRecord} from '../hooks/useNotebookRepository';
 import {
   NOTEBOOK_LM_TOOLS,
@@ -55,11 +56,21 @@ export function NotebookRepository({
   onOpenSubmitModal,
   onAnnounce,
 }: NotebookRepositoryProps) {
+  const [sectionFilter, setSectionFilter] = useState<'ALL' | SectionId>('ALL');
   const [nlmFilter, setNlmFilter] = useState<'ALL' | NlmActivityId>('ALL');
   const [toolFilter, setToolFilter] = useState<'ALL' | NotebookLmTool>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [quickPickKey, setQuickPickKey] = useState<string>('');
   const [authError, setAuthError] = useState<string | null>(null);
+
+  const sectionScopedNotebooks = useMemo(() => {
+    if (sectionFilter === 'ALL') return notebookList;
+    return notebookList.filter((item) => item.sectionId === sectionFilter);
+  }, [notebookList, sectionFilter]);
+
+  const uniquePublishedSloCount = useMemo(() => {
+    return new Set(notebookList.map((n) => n.sloId)).size;
+  }, [notebookList]);
 
   const nlmPublishedCounts = useMemo(() => {
     const counts: Record<NlmActivityId, number> = {
@@ -68,21 +79,57 @@ export function NotebookRepository({
       NLM3: 0,
       NLM4: 0,
     };
-    for (const item of notebookList) {
+    for (const item of sectionScopedNotebooks) {
       counts[item.nlmId] = (counts[item.nlmId] || 0) + 1;
     }
     return counts;
-  }, [notebookList]);
+  }, [sectionScopedNotebooks]);
+
+  const nlmTargetCounts = useMemo(() => {
+    if (sectionFilter === 'ALL') {
+      return {
+        NLM1: distribution.byNlm.NLM1.length,
+        NLM2: distribution.byNlm.NLM2.length,
+        NLM3: distribution.byNlm.NLM3.length,
+        NLM4: distribution.byNlm.NLM4.length,
+      };
+    }
+    const secDist = distribution.bySection[sectionFilter];
+    return {
+      NLM1: secDist.byNlm.NLM1.length,
+      NLM2: secDist.byNlm.NLM2.length,
+      NLM3: secDist.byNlm.NLM3.length,
+      NLM4: secDist.byNlm.NLM4.length,
+    };
+  }, [distribution, sectionFilter]);
+
+  const quickSubmitAssignments = useMemo(() => {
+    const list =
+      sectionFilter === 'ALL'
+        ? distribution.assignments
+        : distribution.bySection[sectionFilter].assignments;
+    return [...list].sort((a, b) => {
+      if (a.sectionId !== b.sectionId) {
+        return a.sectionId.localeCompare(b.sectionId);
+      }
+      if (a.student.index !== b.student.index) {
+        return a.student.index - b.student.index;
+      }
+      return a.nlmId.localeCompare(b.nlmId);
+    });
+  }, [distribution, sectionFilter]);
 
   const filteredNotebooks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return notebookList.filter((item) => {
+    return sectionScopedNotebooks.filter((item) => {
       if (nlmFilter !== 'ALL' && item.nlmId !== nlmFilter) return false;
       if (toolFilter !== 'ALL' && !item.deliverables.includes(toolFilter)) {
         return false;
       }
       if (q) {
         const hay = [
+          item.sectionId,
+          `section ${item.sectionId}`,
           item.nlmId,
           item.sloId,
           item.chapterTitle,
@@ -98,7 +145,7 @@ export function NotebookRepository({
       }
       return true;
     });
-  }, [notebookList, nlmFilter, toolFilter, searchQuery]);
+  }, [sectionScopedNotebooks, nlmFilter, toolFilter, searchQuery]);
 
   const handleQuickSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -120,7 +167,8 @@ export function NotebookRepository({
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 pb-6 border-b border-[var(--border)]">
         <div>
           <p className="font-mono text-xs font-bold text-[var(--lsc-red)] m-0">
-            Shared Class Study Library · Live Firestore Database
+            Shared 4-Section Study Library · Live Firestore Database ·{' '}
+            {uniquePublishedSloCount}/171 Unique SLOs Published
           </p>
           <h2
             id="repo-heading"
@@ -129,10 +177,10 @@ export function NotebookRepository({
             NotebookLM Repository (NLM 1–4)
           </h2>
           <p className="text-sm text-[var(--muted)] m-0 max-w-2xl">
-            Every published public NotebookLM link is stored here so all Section
-            1X01 students can study across Chapters 1–12. Open any notebook
-            directly, or sign in with Google to publish and manage your own
-            assigned links.
+            Every published public NotebookLM link from Sections 1101, 1201,
+            1501, and 1X01 is stored here so all BIOL 2401 students can study
+            all 171 SLOs across Chapters 1–12. Open any notebook directly, or
+            sign in with Google to publish and manage your own assigned links.
           </p>
         </div>
 
@@ -188,11 +236,62 @@ export function NotebookRepository({
         </p>
       )}
 
+      {/* Section Filter Strip */}
+      <div
+        className="no-print mt-6 flex flex-wrap items-center gap-2"
+        role="tablist"
+        aria-label="Filter repository by BIOL 2401 section"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={sectionFilter === 'ALL'}
+          aria-pressed={sectionFilter === 'ALL'}
+          onClick={() => {
+            setSectionFilter('ALL');
+            setQuickPickKey('');
+            onAnnounce('Showing notebooks across all 4 BIOL 2401 sections.');
+          }}
+          className={`px-3.5 py-2 min-h-[42px] rounded-lg border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
+            sectionFilter === 'ALL'
+              ? 'lsc-tab-active'
+              : 'bg-[var(--paper)] text-[var(--ink)] border-[var(--border-strong)] hover:bg-[var(--paper-3)]'
+          }`}
+        >
+          All 4 Sections ({notebookList.length})
+        </button>
+        {SECTIONS.map((sec) => {
+          const isActive = sectionFilter === sec.id;
+          const count = notebookList.filter((n) => n.sectionId === sec.id).length;
+          return (
+            <button
+              key={sec.id}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              aria-pressed={isActive}
+              onClick={() => {
+                setSectionFilter(sec.id);
+                setQuickPickKey('');
+                onAnnounce(`Filtered repository to ${sec.label}.`);
+              }}
+              className={`px-3.5 py-2 min-h-[42px] rounded-lg border text-xs font-mono font-bold transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
+                isActive
+                  ? 'lsc-tab-active'
+                  : 'bg-[var(--paper)] text-[var(--ink)] border-[var(--border-strong)] hover:bg-[var(--paper-3)]'
+              }`}
+            >
+              Sec {sec.id} ({count})
+            </button>
+          );
+        })}
+      </div>
+
       {/* 4-Period Repository Progress Band */}
-      <div className="mt-6 grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="mt-4 grid grid-cols-2 lg:grid-cols-4 gap-4">
         {NLM_ACTIVITIES.map((act) => {
           const published = nlmPublishedCounts[act.id];
-          const target = distribution.stats.nlmAssignedCounts[act.id];
+          const target = nlmTargetCounts[act.id];
           const pct = target > 0 ? Math.round((published / target) * 100) : 0;
           const active = nlmFilter === act.id;
           return (
@@ -264,7 +363,11 @@ export function NotebookRepository({
               htmlFor="repo-quick-submit-select"
               className="block text-xs font-bold text-[var(--lsc-blue)] mb-1"
             >
-              Publish or Update a NotebookLM Link for an Assigned SLO
+              Publish or Update a NotebookLM Link (
+              {sectionFilter === 'ALL'
+                ? 'All 4 Sections'
+                : `Section ${sectionFilter}`}
+              )
             </label>
             <select
               id="repo-quick-submit-select"
@@ -273,14 +376,14 @@ export function NotebookRepository({
               className="w-full min-h-[42px] px-3 py-2 rounded-lg border border-[var(--border-strong)] bg-[var(--paper)] text-sm text-[var(--ink)]"
             >
               <option value="">
-                Select Student_X · Last 4 and Assigned SLO...
+                Select Section · Student_X · Last 4 and Assigned SLO...
               </option>
-              {distribution.assignments.map((a) => {
+              {quickSubmitAssignments.map((a) => {
                 const isPublished = Boolean(notebooksById[a.notebookKey]);
                 return (
                   <option key={a.notebookKey} value={a.notebookKey}>
-                    [{a.nlmId}] {a.student.identifier} — CH{a.slo.chapterCode}-SLO
-                    {a.slo.sloNumber}: {a.slo.topic}{' '}
+                    [Sec {a.sectionId} · {a.nlmId}] {a.student.identifier} — CH
+                    {a.slo.chapterCode}-SLO{a.slo.sloNumber}: {a.slo.topic}{' '}
                     {isPublished ? '(Published)' : '(Pending)'}
                   </option>
                 );
@@ -317,7 +420,7 @@ export function NotebookRepository({
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search published notebooks by topic, SLO, chapter, or Student_X..."
+              placeholder="Search published notebooks by section, topic, SLO, chapter, or Student_X..."
               className="w-full min-h-[42px] pl-9 pr-3 py-2 rounded-lg border border-[var(--border-strong)] bg-[var(--paper)] text-sm text-[var(--ink)]"
             />
           </div>
@@ -331,7 +434,9 @@ export function NotebookRepository({
               }
               className="min-h-[42px] px-3 py-2 rounded-lg border border-[var(--border-strong)] bg-[var(--paper)] text-xs font-bold text-[var(--ink)]"
             >
-              <option value="ALL">All NLMs ({notebookList.length})</option>
+              <option value="ALL">
+                All NLMs ({sectionScopedNotebooks.length})
+              </option>
               {NLM_ACTIVITIES.map((act) => (
                 <option key={act.id} value={act.id}>
                   {act.shortLabel} · {act.chaptersLabel} (
@@ -356,12 +461,14 @@ export function NotebookRepository({
               ))}
             </select>
 
-            {(nlmFilter !== 'ALL' ||
+            {(sectionFilter !== 'ALL' ||
+              nlmFilter !== 'ALL' ||
               toolFilter !== 'ALL' ||
               searchQuery.trim()) && (
               <button
                 type="button"
                 onClick={() => {
+                  setSectionFilter('ALL');
                   setNlmFilter('ALL');
                   setToolFilter('ALL');
                   setSearchQuery('');
@@ -388,7 +495,7 @@ export function NotebookRepository({
       {loading ? (
         <div className="mt-6 p-10 rounded-2xl bg-[var(--paper)] border border-[var(--border)] text-center">
           <p className="text-sm font-semibold text-[var(--muted)] m-0">
-            Loading Section 1X01 NotebookLM repository...
+            Loading 4-section BIOL 2401 NotebookLM repository...
           </p>
         </div>
       ) : filteredNotebooks.length === 0 ? (
@@ -404,15 +511,16 @@ export function NotebookRepository({
           </h3>
           <p className="text-sm text-[var(--muted)] mt-1.5 mb-0 max-w-md mx-auto">
             {notebookList.length === 0
-              ? 'Select your Student_X above or choose your assigned SLO in the dropdown above to publish your public NotebookLM link to the shared class repository.'
-              : 'Try clearing your search or switching back to All NLMs.'}
+              ? 'Select your Section & Student_X above or choose your assigned SLO in the dropdown above to publish your public NotebookLM link to the shared class repository.'
+              : 'Try clearing your search or switching back to All 4 Sections / All NLMs.'}
           </p>
         </div>
       ) : (
         <div className="mt-6 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {filteredNotebooks.map((record) => {
+            const lookupKey = `${record.sectionId}_${record.nlmId}_${record.sloId}`;
             const matchingAssignment = distribution.assignments.find(
-              (a) => a.notebookKey === record.id
+              (a) => a.notebookKey === lookupKey
             );
             const canEdit =
               Boolean(matchingAssignment) &&
@@ -426,7 +534,7 @@ export function NotebookRepository({
                 <div>
                   <div className="flex items-center justify-between gap-2 text-xs font-mono font-bold">
                     <span className="text-[var(--lsc-blue)]">
-                      {record.nlmId} · {record.sloId}
+                      Sec {record.sectionId} · {record.nlmId} · {record.sloId}
                     </span>
                     <span className="text-[var(--lsc-red)]">
                       {record.studentCode} · {record.studentLast4}

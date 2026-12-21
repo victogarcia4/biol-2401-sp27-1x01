@@ -1,4 +1,5 @@
 import {
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Download,
@@ -19,7 +20,12 @@ import {
   type BloomsLevel,
   type NlmActivityId,
 } from '../data/slos';
-import {SECTION_INFO, STUDENTS} from '../data/students';
+import {
+  ALL_STUDENTS,
+  SECTIONS,
+  SECTION_BY_ID,
+  type SectionId,
+} from '../data/students';
 import type {NotebookRecord} from '../hooks/useNotebookRepository';
 import {
   buildAnonymizedCsv,
@@ -38,8 +44,8 @@ interface DistributionExplorerProps {
   onReshuffle: () => void;
   onResetOfficialSeed: () => void;
   onPublishOfficialSeed: (nextSeed: string) => Promise<void>;
-  selectedStudentCode: string | null;
-  onSelectStudent: (code: string) => void;
+  selectedStudentKey: string | null;
+  onSelectStudentFromMatrix: (sectionId: SectionId, studentKey: string) => void;
   onOpenSubmitModal: (assignment: SloAssignment) => void;
   onAnnounce: (msg: string) => void;
 }
@@ -67,18 +73,20 @@ export function DistributionExplorer({
   onReshuffle,
   onResetOfficialSeed,
   onPublishOfficialSeed,
-  selectedStudentCode,
-  onSelectStudent,
+  selectedStudentKey,
+  onSelectStudentFromMatrix,
   onOpenSubmitModal,
   onAnnounce,
 }: DistributionExplorerProps) {
+  const [sectionFilter, setSectionFilter] = useState<'ALL' | SectionId>('1X01');
   const [activeNlm, setActiveNlm] = useState<'ALL' | NlmActivityId>('ALL');
-  const [viewMode, setViewMode] = useState<'roster' | 'table'>('roster');
+  const [viewMode, setViewMode] = useState<'roster' | 'table' | 'coverage'>(
+    'roster'
+  );
   const [chapterFilter, setChapterFilter] = useState<string>('ALL');
   const [bloomsFilter, setBloomsFilter] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [showControls, setShowControls] = useState(false);
-  const [showUnassigned, setShowUnassigned] = useState(false);
   const [customSeedInput, setCustomSeedInput] = useState(seed);
   const [publishingSeed, setPublishingSeed] = useState(false);
 
@@ -94,9 +102,19 @@ export function DistributionExplorer({
     );
   }, [activeNlmMeta]);
 
+  const scopedStudents = useMemo(() => {
+    if (sectionFilter === 'ALL') return ALL_STUDENTS;
+    return SECTION_BY_ID[sectionFilter].students;
+  }, [sectionFilter]);
+
+  const scopedAssignments = useMemo(() => {
+    if (sectionFilter === 'ALL') return distribution.assignments;
+    return distribution.bySection[sectionFilter].assignments;
+  }, [distribution, sectionFilter]);
+
   const filteredAssignments = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return distribution.assignments.filter((entry) => {
+    return scopedAssignments.filter((entry) => {
       if (activeNlm !== 'ALL' && entry.nlmId !== activeNlm) return false;
       if (
         chapterFilter !== 'ALL' &&
@@ -109,6 +127,8 @@ export function DistributionExplorer({
       }
       if (q) {
         const hay = [
+          entry.sectionId,
+          `section ${entry.sectionId}`,
           entry.student.code,
           entry.student.last4,
           entry.slo.id,
@@ -124,43 +144,75 @@ export function DistributionExplorer({
       }
       return true;
     });
-  }, [distribution, activeNlm, chapterFilter, bloomsFilter, searchQuery]);
+  }, [scopedAssignments, activeNlm, chapterFilter, bloomsFilter, searchQuery]);
 
   const filteredRoster = useMemo(() => {
     const map = new Map<string, typeof filteredAssignments>();
-    for (const student of STUDENTS) {
-      map.set(student.code, []);
+    for (const student of scopedStudents) {
+      map.set(student.key, []);
     }
     for (const item of filteredAssignments) {
-      map.get(item.student.code)?.push(item);
+      map.get(item.student.key)?.push(item);
     }
-    return STUDENTS.map((student) => ({
-      student,
-      items: map.get(student.code) ?? [],
-    })).filter(
-      (group) =>
-        group.items.length > 0 ||
-        (!searchQuery.trim() &&
-          chapterFilter === 'ALL' &&
-          bloomsFilter === 'ALL')
-    );
-  }, [filteredAssignments, searchQuery, chapterFilter, bloomsFilter]);
+    return scopedStudents
+      .map((student) => ({
+        student,
+        items: map.get(student.key) ?? [],
+      }))
+      .filter(
+        (group) =>
+          group.items.length > 0 ||
+          (!searchQuery.trim() &&
+            chapterFilter === 'ALL' &&
+            bloomsFilter === 'ALL')
+      );
+  }, [scopedStudents, filteredAssignments, searchQuery, chapterFilter, bloomsFilter]);
 
-  const unassignedForActiveNlm = useMemo(() => {
-    if (activeNlm === 'ALL') {
-      return [
-        ...distribution.unassignedByNlm.NLM1,
-        ...distribution.unassignedByNlm.NLM2,
-        ...distribution.unassignedByNlm.NLM3,
-        ...distribution.unassignedByNlm.NLM4,
-      ];
-    }
-    return distribution.unassignedByNlm[activeNlm];
-  }, [distribution, activeNlm]);
+  // 171-SLO 100% Coverage Audit Rows (across all 4 sections)
+  const filteredCoverageRows = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return SLOS.filter((slo) => {
+      if (activeNlm !== 'ALL' && slo.nlmId !== activeNlm) return false;
+      if (
+        chapterFilter !== 'ALL' &&
+        String(slo.chapterNumber) !== chapterFilter
+      ) {
+        return false;
+      }
+      if (bloomsFilter !== 'ALL' && slo.bloomsLevel !== bloomsFilter) {
+        return false;
+      }
+      if (q) {
+        const holders = distribution.coverageBySloId[slo.id] ?? [];
+        const hay = [
+          slo.id,
+          slo.nlmId,
+          slo.chapterTitle,
+          slo.topic,
+          slo.statement,
+          slo.bloomsLevel,
+          ...holders.map(
+            (h) => `${h.sectionId} ${h.student.code} ${h.student.last4}`
+          ),
+        ]
+          .join(' ')
+          .toLowerCase();
+        return hay.includes(q);
+      }
+      return true;
+    }).map((slo) => ({
+      slo,
+      holders: distribution.coverageBySloId[slo.id] ?? [],
+    }));
+  }, [distribution, activeNlm, chapterFilter, bloomsFilter, searchQuery]);
 
-  const handleExportCsv = () => {
+  const handleExportCsv = (scope: 'active' | 'all') => {
+    const targetList =
+      scope === 'all' || sectionFilter === 'ALL'
+        ? distribution.assignments
+        : distribution.bySection[sectionFilter].assignments;
     const csv = buildAnonymizedCsv(
-      distribution.assignments,
+      targetList,
       distribution.seed,
       notebookLinksMap
     );
@@ -168,12 +220,22 @@ export function DistributionExplorer({
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `BIOL2401_1X01_SLO_Repository_${distribution.seed}.csv`;
+    const suffix =
+      scope === 'all' || sectionFilter === 'ALL'
+        ? 'All4Sections'
+        : `Sec${sectionFilter}`;
+    link.download = `BIOL2401_${suffix}_SLO_Repository_${distribution.seed}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
-    onAnnounce('Downloaded anonymized CSV with SLO assignments and NotebookLM links.');
+    onAnnounce(
+      `Downloaded anonymized CSV for ${
+        scope === 'all' || sectionFilter === 'ALL'
+          ? 'all 4 sections (444 rows)'
+          : `Section ${sectionFilter}`
+      }.`
+    );
   };
 
   const handleApplySeed = (e: React.FormEvent) => {
@@ -181,7 +243,7 @@ export function DistributionExplorer({
     const cleaned = customSeedInput.trim();
     if (!cleaned) return;
     onChangeSeed(cleaned);
-    onAnnounce(`Applied distribution seed ${cleaned}.`);
+    onAnnounce(`Applied 4-section distribution seed ${cleaned}.`);
   };
 
   const handlePublishSeed = async () => {
@@ -193,9 +255,8 @@ export function DistributionExplorer({
     }
   };
 
-  const handleSelectStudentCard = (code: string) => {
-    onSelectStudent(code);
-    onAnnounce(`Opened personal assignment sheet for ${code}.`);
+  const handleSelectStudentCard = (sectionId: SectionId, studentKey: string) => {
+    onSelectStudentFromMatrix(sectionId, studentKey);
     const target = document.getElementById('find-slos');
     target?.scrollIntoView({behavior: 'smooth', block: 'start'});
   };
@@ -215,19 +276,22 @@ export function DistributionExplorer({
       <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-4 pb-6 border-b border-[var(--border)]">
         <div>
           <p className="font-mono text-xs font-bold text-[var(--lsc-red)] m-0">
-            Section {SECTION_INFO.section} · 1 Assigned SLO per Student per Period
+            4-Section Balanced Randomization · 171 / 171 SLOs Covered (Chapters
+            1–12)
           </p>
           <h2
             id="distribution-heading"
             className="font-display text-2xl sm:text-3xl font-extrabold text-[var(--lsc-blue)] mt-1 mb-1"
           >
-            NLM 1–4 SLO Assignment Matrix (108 Assigned)
+            NLM 1–4 SLO Assignment Matrix ({distribution.stats.totalAssignments}{' '}
+            Assignments)
           </h2>
           <p className="text-sm text-[var(--muted)] m-0 max-w-2xl">
-            Every student in Section 1X01 receives exactly{' '}
-            <strong>1 unique SLO per NLM period</strong> (27 assigned per NLM,
-            drawn randomly from the 171-SLO catalog). View repository links
-            directly or publish missing links inline.
+            Every student across Sections 1101 (28), 1201 (28), 1501 (28), and
+            1X01 (27) receives exactly <strong>1 unique SLO per NLM period</strong>.
+            Combined across all 4 sections,{' '}
+            <strong>100% of the 171 Chapters 1–12 SLOs</strong> are assigned with
+            zero within-section duplicates.
           </p>
         </div>
 
@@ -252,11 +316,11 @@ export function DistributionExplorer({
 
           <button
             type="button"
-            onClick={handleExportCsv}
+            onClick={() => handleExportCsv('all')}
             className="inline-flex items-center gap-2 px-4 py-2 min-h-[42px] rounded-lg bg-[var(--lsc-blue)] hover:bg-[var(--lsc-blue-deep)] text-white text-sm font-bold transition-colors cursor-pointer whitespace-nowrap"
           >
             <Download className="w-4 h-4" aria-hidden="true" />
-            <span>Export CSV + Links</span>
+            <span>Export All 4 Sections CSV</span>
           </button>
         </div>
       </div>
@@ -267,13 +331,15 @@ export function DistributionExplorer({
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
             <div>
               <h3 className="font-display text-base font-extrabold text-[var(--lsc-blue)] m-0">
-                Reproducible Seeded Randomization (1 SLO / Student / NLM)
+                Reproducible 4-Section Seeded Randomization (100% 171-SLO
+                Coverage)
               </h3>
               <p className="text-xs text-[var(--muted)] mt-1 mb-0 max-w-2xl">
-                Every student sees the same official distribution (
+                Every student across all 4 sections sees the same official
+                distribution (
                 <span className="font-mono font-bold">{publishedSeed}</span>).
-                Preview a new shuffle locally, or sign in as instructor to lock
-                and publish a new official seed to the class database.
+                Minimum-coverage-first shuffling ensures every one of the 171
+                Chapters 1–12 SLOs is assigned across the four sections.
               </p>
             </div>
 
@@ -299,6 +365,17 @@ export function DistributionExplorer({
                 <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Restore Official Seed</span>
               </button>
+
+              {sectionFilter !== 'ALL' && (
+                <button
+                  type="button"
+                  onClick={() => handleExportCsv('active')}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-lg border border-[var(--border-strong)] bg-[var(--paper)] hover:bg-[var(--paper-3)] text-xs font-bold text-[var(--ink)] transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Export Sec {sectionFilter} Only</span>
+                </button>
+              )}
 
               {isAdmin && seed !== publishedSeed && (
                 <button
@@ -348,15 +425,116 @@ export function DistributionExplorer({
                   ? 'Official Published Seed'
                   : 'Local Preview Seed'}
               </strong>{' '}
-              · 108 Assigned / 63 Reserve
+              · {distribution.stats.uniqueCoveredSlos}/171 SLOs (100%)
             </div>
           </form>
         </div>
       )}
 
-      {/* NLM Activity Segmented Tabs */}
+      {/* Row 1: Section Selector Bar */}
+      <div className="no-print mt-6 flex flex-wrap items-center justify-between gap-3">
+        <div
+          className="flex flex-wrap items-center gap-2"
+          role="tablist"
+          aria-label="Filter assignment matrix by section"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={sectionFilter === 'ALL'}
+            aria-pressed={sectionFilter === 'ALL'}
+            onClick={() => {
+              setSectionFilter('ALL');
+              onAnnounce('Showing all 4 sections (111 students, 171/171 SLOs).');
+            }}
+            className={`px-3.5 py-2 min-h-[42px] rounded-lg border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
+              sectionFilter === 'ALL'
+                ? 'lsc-tab-active'
+                : 'bg-[var(--paper)] text-[var(--ink)] border-[var(--border-strong)] hover:bg-[var(--paper-3)]'
+            }`}
+          >
+            All 4 Sections ({distribution.stats.totalStudents})
+          </button>
+
+          {SECTIONS.map((sec) => {
+            const isActive = sectionFilter === sec.id;
+            return (
+              <button
+                key={sec.id}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                aria-pressed={isActive}
+                onClick={() => {
+                  setSectionFilter(sec.id);
+                  onAnnounce(
+                    `Filtered matrix to ${sec.label} (${sec.students.length} students).`
+                  );
+                }}
+                className={`px-3.5 py-2 min-h-[42px] rounded-lg border text-xs font-mono font-bold transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
+                  isActive
+                    ? 'lsc-tab-active'
+                    : 'bg-[var(--paper)] text-[var(--ink)] border-[var(--border-strong)] hover:bg-[var(--paper-3)]'
+                }`}
+              >
+                Sec {sec.id} ({sec.students.length}
+                {sec.isPlaceholder ? ' · Placeholder' : ' · Live'})
+              </button>
+            );
+          })}
+        </div>
+
+        {/* View Mode Segmented Control */}
+        <div
+          className="inline-flex rounded-lg border border-[var(--border-strong)] overflow-hidden"
+          role="group"
+          aria-label="Choose display layout"
+        >
+          <button
+            type="button"
+            aria-pressed={viewMode === 'roster'}
+            onClick={() => setViewMode('roster')}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 min-h-[42px] text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+              viewMode === 'roster'
+                ? 'lsc-tab-active'
+                : 'bg-[var(--paper)] text-[var(--ink)] hover:bg-[var(--paper-2)]'
+            }`}
+          >
+            <LayoutGrid className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>By Student</span>
+          </button>
+          <button
+            type="button"
+            aria-pressed={viewMode === 'table'}
+            onClick={() => setViewMode('table')}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 min-h-[42px] text-xs font-bold border-l border-[var(--border-strong)] transition-colors cursor-pointer whitespace-nowrap ${
+              viewMode === 'table'
+                ? 'lsc-tab-active'
+                : 'bg-[var(--paper)] text-[var(--ink)] hover:bg-[var(--paper-2)]'
+            }`}
+          >
+            <Table2 className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>SLO Table</span>
+          </button>
+          <button
+            type="button"
+            aria-pressed={viewMode === 'coverage'}
+            onClick={() => setViewMode('coverage')}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 min-h-[42px] text-xs font-bold border-l border-[var(--border-strong)] transition-colors cursor-pointer whitespace-nowrap ${
+              viewMode === 'coverage'
+                ? 'lsc-tab-active'
+                : 'bg-[var(--paper)] text-[var(--ink)] hover:bg-[var(--paper-2)]'
+            }`}
+          >
+            <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>171-SLO Coverage</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Row 2: NLM Activity Segmented Tabs */}
       <div
-        className="no-print mt-6 flex flex-wrap items-center gap-2"
+        className="no-print mt-3 flex flex-wrap items-center gap-2"
         role="tablist"
         aria-label="Filter by NLM Activity"
       >
@@ -368,20 +546,21 @@ export function DistributionExplorer({
           onClick={() => {
             setActiveNlm('ALL');
             setChapterFilter('ALL');
-            onAnnounce('Showing all 108 assigned SLOs across NLM 1 through NLM 4.');
+            onAnnounce('Showing all NLM periods (Chapters 1–12).');
           }}
-          className={`px-4 py-2.5 min-h-[44px] rounded-lg border text-sm font-bold transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
+          className={`px-3.5 py-2 min-h-[42px] rounded-lg border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
             activeNlm === 'ALL'
               ? 'lsc-tab-active'
               : 'bg-[var(--paper)] text-[var(--ink)] border-[var(--border-strong)] hover:bg-[var(--paper-3)]'
           }`}
         >
-          All 4 NLMs (108)
+          All 4 NLMs (171/171 SLOs)
         </button>
 
         {NLM_ACTIVITIES.map((act) => {
           const isActive = activeNlm === act.id;
-          const count = distribution.stats.nlmAssignedCounts[act.id];
+          const covered = distribution.stats.nlmCoveredCounts[act.id];
+          const catalog = distribution.stats.nlmCatalogCounts[act.id];
           return (
             <button
               key={act.id}
@@ -393,16 +572,16 @@ export function DistributionExplorer({
                 setActiveNlm(act.id);
                 setChapterFilter('ALL');
                 onAnnounce(
-                  `Showing ${count} assigned SLOs for ${act.label}, ${act.chaptersLabel}.`
+                  `Showing ${act.label} (${act.chaptersLabel}): ${covered} of ${catalog} SLOs covered across 4 sections.`
                 );
               }}
-              className={`px-4 py-2.5 min-h-[44px] rounded-lg border text-sm font-bold transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
+              className={`px-3.5 py-2 min-h-[42px] rounded-lg border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
                 isActive
                   ? 'lsc-tab-active'
                   : 'bg-[var(--paper)] text-[var(--ink)] border-[var(--border-strong)] hover:bg-[var(--paper-3)]'
               }`}
             >
-              {act.shortLabel} · {act.chaptersLabel} ({count})
+              {act.shortLabel} · {act.chaptersLabel} ({covered}/{catalog})
             </button>
           );
         })}
@@ -420,17 +599,18 @@ export function DistributionExplorer({
             </span>
           </div>
           <span className="font-mono text-xs font-bold text-[var(--lsc-blue)] whitespace-nowrap tabular-nums">
-            27 Assigned (1/student) ·{' '}
-            {distribution.stats.nlmCatalogCounts[activeNlmMeta.id]} in Catalog
+            {distribution.stats.nlmCoveredCounts[activeNlmMeta.id]}/
+            {distribution.stats.nlmCatalogCounts[activeNlmMeta.id]} SLOs Covered
+            (100%)
           </span>
         </div>
       )}
 
-      {/* Filter Toolbar & View Switcher */}
-      <div className="no-print mt-5 p-4 rounded-xl bg-[var(--paper)] border border-[var(--border)] flex flex-col lg:flex-row lg:items-center gap-3">
+      {/* Filter Toolbar */}
+      <div className="no-print mt-4 p-4 rounded-xl bg-[var(--paper)] border border-[var(--border)] flex flex-col lg:flex-row lg:items-center gap-3">
         <div className="relative flex-1 min-w-[220px]">
           <label htmlFor="matrix-search" className="sr-only">
-            Search by Student_X, last 4 digits, chapter, topic, or SLO
+            Search by section, Student_X, last 4 digits, chapter, topic, or SLO
           </label>
           <Search
             className="w-4 h-4 text-[var(--muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
@@ -441,7 +621,7 @@ export function DistributionExplorer({
             type="search"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Filter by Student_X, last 4 ID, topic, or SLO wording..."
+            placeholder="Filter by section, Student_X, last 4 ID, topic, or SLO wording..."
             className="w-full min-h-[42px] pl-9 pr-3 py-2 rounded-lg border border-[var(--border-strong)] bg-[var(--paper)] text-sm text-[var(--ink)]"
           />
         </div>
@@ -454,7 +634,7 @@ export function DistributionExplorer({
             onChange={(e) => setChapterFilter(e.target.value)}
             className="min-h-[42px] px-3 py-2 rounded-lg border border-[var(--border-strong)] bg-[var(--paper)] text-xs font-bold text-[var(--ink)]"
           >
-            <option value="ALL">All Chapters</option>
+            <option value="ALL">All Chapters (1–12)</option>
             {availableChapters.map(([num, title]) => (
               <option key={num} value={String(num)}>
                 Ch {String(num).padStart(2, '0')}: {title}
@@ -491,74 +671,168 @@ export function DistributionExplorer({
               Reset Filters
             </button>
           )}
-
-          {/* View Mode Segmented Control */}
-          <div
-            className="inline-flex rounded-lg border border-[var(--border-strong)] overflow-hidden"
-            role="group"
-            aria-label="Choose display layout"
-          >
-            <button
-              type="button"
-              aria-pressed={viewMode === 'roster'}
-              onClick={() => setViewMode('roster')}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 min-h-[42px] text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
-                viewMode === 'roster'
-                  ? 'lsc-tab-active'
-                  : 'bg-[var(--paper)] text-[var(--ink)] hover:bg-[var(--paper-2)]'
-              }`}
-            >
-              <LayoutGrid className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>By Student</span>
-            </button>
-            <button
-              type="button"
-              aria-pressed={viewMode === 'table'}
-              onClick={() => setViewMode('table')}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 min-h-[42px] text-xs font-bold border-l border-[var(--border-strong)] transition-colors cursor-pointer whitespace-nowrap ${
-                viewMode === 'table'
-                  ? 'lsc-tab-active'
-                  : 'bg-[var(--paper)] text-[var(--ink)] hover:bg-[var(--paper-2)]'
-              }`}
-            >
-              <Table2 className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>SLO Table</span>
-            </button>
-          </div>
         </div>
       </div>
 
       {/* Live Result Summary */}
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted)] font-semibold tabular-nums">
-        <span>
-          Showing{' '}
-          <strong className="text-[var(--ink)]">
-            {filteredAssignments.length}
-          </strong>{' '}
-          of{' '}
-          {activeNlm === 'ALL'
-            ? distribution.stats.totalAssignedSlos
-            : distribution.stats.nlmAssignedCounts[activeNlm]}{' '}
-          assigned SLOs across{' '}
-          <strong className="text-[var(--ink)]">{filteredRoster.length}</strong>{' '}
-          students
-        </span>
+        {viewMode === 'coverage' ? (
+          <span>
+            Showing{' '}
+            <strong className="text-[var(--ink)]">
+              {filteredCoverageRows.length}
+            </strong>{' '}
+            of 171 unique BIOL 2401 SLOs (100% covered across Sections 1101,
+            1201, 1501 &amp; 1X01)
+          </span>
+        ) : (
+          <span>
+            Showing{' '}
+            <strong className="text-[var(--ink)]">
+              {filteredAssignments.length}
+            </strong>{' '}
+            assignments across{' '}
+            <strong className="text-[var(--ink)]">
+              {filteredRoster.length}
+            </strong>{' '}
+            students ({sectionFilter === 'ALL' ? 'All 4 Sections' : `Section ${sectionFilter}`})
+          </span>
+        )}
         <span className="font-mono">Active Seed: {distribution.seed}</span>
       </div>
 
-      {/* Empty Filter State */}
-      {filteredAssignments.length === 0 ? (
+      {/* Content Views */}
+      {viewMode === 'coverage' ? (
+        /* 171-SLO 100% Coverage Audit View */
+        filteredCoverageRows.length === 0 ? (
+          <div className="mt-6 p-10 rounded-2xl bg-[var(--paper)] border border-[var(--border)] text-center">
+            <p className="font-display text-lg font-bold text-[var(--lsc-blue)] m-0">
+              No matching SLOs found
+            </p>
+          </div>
+        ) : (
+          <div className="mt-5 bg-[var(--paper)] border border-[var(--border)] rounded-xl overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-left text-sm">
+                <thead>
+                  <tr className="bg-[var(--lsc-blue)] text-white text-xs font-mono">
+                    <th scope="col" className="py-3.5 px-4 font-bold whitespace-nowrap">
+                      NLM / SLO
+                    </th>
+                    <th scope="col" className="py-3.5 px-4 font-bold whitespace-nowrap">
+                      Bloom&apos;s
+                    </th>
+                    <th scope="col" className="py-3.5 px-4 font-bold">
+                      Student Learning Outcome (Chapters 1–12)
+                    </th>
+                    <th scope="col" className="py-3.5 px-4 font-bold whitespace-nowrap">
+                      Assigned Across Sections (100% Covered)
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border)]">
+                  {filteredCoverageRows.map(({slo, holders}) => (
+                    <tr
+                      key={slo.id}
+                      className="hover:bg-[var(--paper-2)] transition-colors"
+                    >
+                      <td className="py-3 px-4 font-mono text-xs whitespace-nowrap tabular-nums">
+                        <div className="font-bold text-[var(--lsc-blue)]">
+                          {slo.nlmId}
+                        </div>
+                        <div className="text-[var(--ink)]">
+                          CH {slo.chapterCode} · SLO {slo.sloNumber}
+                        </div>
+                      </td>
+                      <td className="py-3 px-4 text-xs font-semibold text-[var(--muted)] whitespace-nowrap">
+                        {slo.bloomsLevel}
+                      </td>
+                      <td className="py-3 px-4">
+                        <div className="font-semibold text-[var(--ink)]">
+                          {slo.statement}
+                        </div>
+                        <div className="text-xs text-[var(--muted)] mt-0.5">
+                          Ch {slo.chapterNumber}: {slo.chapterTitle} · {slo.topic}{' '}
+                          ·{' '}
+                          <a
+                            href={slo.outcomeUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-[var(--lsc-blue)] font-semibold hover:underline"
+                          >
+                            Outcome URL
+                          </a>
+                        </div>
+                      </td>
+                      <td className="py-3 px-4">
+                        <div className="flex flex-col gap-1.5">
+                          {holders.map((h) => {
+                            const rec = notebooksById[h.notebookKey];
+                            return (
+                              <div
+                                key={h.notebookKey}
+                                className="flex items-center justify-between gap-3 text-xs font-mono whitespace-nowrap"
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleSelectStudentCard(
+                                      h.sectionId,
+                                      h.student.key
+                                    )
+                                  }
+                                  className="font-bold text-[var(--lsc-red)] hover:underline bg-transparent border-0 p-0 cursor-pointer"
+                                >
+                                  Sec {h.sectionId} · {h.student.code} ·{' '}
+                                  {h.student.last4}
+                                </button>
+                                {rec ? (
+                                  <a
+                                    href={rec.notebookUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="font-sans font-bold text-emerald-700 hover:underline inline-flex items-center gap-1"
+                                  >
+                                    <Link2
+                                      className="w-3 h-3"
+                                      aria-hidden="true"
+                                    />
+                                    <span>Notebook</span>
+                                  </a>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => onOpenSubmitModal(h)}
+                                    className="no-print font-sans font-bold text-[var(--lsc-blue)] hover:underline bg-transparent border-0 p-0 cursor-pointer"
+                                  >
+                                    + Publish
+                                  </button>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )
+      ) : filteredAssignments.length === 0 ? (
         <div className="mt-6 p-10 rounded-2xl bg-[var(--paper)] border border-[var(--border)] text-center">
           <p className="font-display text-lg font-bold text-[var(--lsc-blue)] m-0">
             No matching SLO assignments found
           </p>
           <p className="text-sm text-[var(--muted)] mt-1 mb-4">
-            Try clearing your search term or switching back to All Chapters / All
-            Bloom&apos;s Levels.
+            Try clearing your search term or switching back to All 4 Sections /
+            All Chapters.
           </p>
           <button
             type="button"
             onClick={() => {
+              setSectionFilter('ALL');
               setActiveNlm('ALL');
               setChapterFilter('ALL');
               setBloomsFilter('ALL');
@@ -566,21 +840,21 @@ export function DistributionExplorer({
             }}
             className="min-h-[42px] px-4 py-2 rounded-lg bg-[var(--lsc-blue)] text-white text-sm font-bold cursor-pointer"
           >
-            Show All 108 Assigned SLOs
+            Show All {distribution.stats.totalAssignments} Assignments
           </button>
         </div>
       ) : viewMode === 'roster' ? (
-        /* Roster Cards View (27 Anonymized Students, 1 SLO per NLM) */
+        /* Roster Cards View (1 SLO per NLM per Student) */
         <div className="mt-5 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {filteredRoster.map(({student, items}) => {
-            const isSelected = selectedStudentCode === student.code;
+            const isSelected = selectedStudentKey === student.key;
             const publishedForStudent = items.filter((it) =>
               Boolean(notebooksById[it.notebookKey])
             ).length;
 
             return (
               <article
-                key={student.code}
+                key={student.key}
                 className={`rounded-xl bg-[var(--paper)] border transition-colors flex flex-col justify-between ${
                   isSelected
                     ? 'border-2 border-[var(--lsc-blue)] shadow-sm'
@@ -590,14 +864,14 @@ export function DistributionExplorer({
                 <div className="p-4 border-b border-[var(--border)] flex items-baseline justify-between gap-2 bg-[var(--paper-2)] rounded-t-xl">
                   <div>
                     <h3 className="font-display text-lg font-extrabold text-[var(--lsc-blue)] m-0">
-                      {student.code}{' '}
+                      Sec {student.sectionId} · {student.code}{' '}
                       <span className="font-mono text-sm font-bold text-[var(--lsc-red)]">
                         · {student.last4}
                       </span>
                     </h3>
                     <div className="text-xs text-[var(--muted)] mt-0.5 tabular-nums">
-                      1 SLO per NLM · {publishedForStudent}/{items.length}{' '}
-                      Notebooks published
+                      {student.isPlaceholder ? 'Placeholder slot · ' : ''}
+                      1 SLO/NLM · {publishedForStudent}/{items.length} published
                     </div>
                   </div>
                 </div>
@@ -607,7 +881,10 @@ export function DistributionExplorer({
                     const {slo, nlmId, notebookKey} = assignment;
                     const record = notebooksById[notebookKey];
                     return (
-                      <li key={slo.id} className="py-2.5 first:pt-0 last:pb-0">
+                      <li
+                        key={notebookKey}
+                        className="py-2.5 first:pt-0 last:pb-0"
+                      >
                         <div className="flex items-center justify-between gap-2 text-[11px] font-mono font-bold text-[var(--muted)]">
                           <span>
                             <span className="text-[var(--lsc-blue)]">{nlmId}</span>{' '}
@@ -664,10 +941,13 @@ export function DistributionExplorer({
                 <div className="no-print px-4 py-3 border-t border-[var(--border)] bg-[var(--paper)] rounded-b-xl">
                   <button
                     type="button"
-                    onClick={() => handleSelectStudentCard(student.code)}
+                    onClick={() =>
+                      handleSelectStudentCard(student.sectionId, student.key)
+                    }
                     className="w-full min-h-[40px] px-3 py-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--paper-2)] hover:bg-[var(--lsc-blue)] hover:text-white hover:border-[var(--lsc-blue)] text-xs font-bold text-[var(--lsc-blue)] transition-colors cursor-pointer"
                   >
-                    Open Personal Sheet ({student.identifier})
+                    Open Personal Sheet (Sec {student.sectionId} ·{' '}
+                    {student.identifier})
                   </button>
                 </div>
               </article>
@@ -685,7 +965,7 @@ export function DistributionExplorer({
               <thead>
                 <tr className="bg-[var(--lsc-blue)] text-white text-xs font-mono">
                   <th scope="col" className="py-3.5 px-4 font-bold whitespace-nowrap">
-                    NLM
+                    Section / NLM
                   </th>
                   <th scope="col" className="py-3.5 px-4 font-bold whitespace-nowrap">
                     Chapter / SLO
@@ -706,15 +986,16 @@ export function DistributionExplorer({
               </thead>
               <tbody className="divide-y divide-[var(--border)]">
                 {filteredAssignments.map((assignment) => {
-                  const {slo, student, nlmId, notebookKey} = assignment;
+                  const {sectionId, slo, student, nlmId, notebookKey} =
+                    assignment;
                   const record = notebooksById[notebookKey];
                   return (
                     <tr
-                      key={slo.id}
+                      key={notebookKey}
                       className="hover:bg-[var(--paper-2)] transition-colors"
                     >
                       <td className="py-3 px-4 font-mono text-xs font-bold text-[var(--lsc-blue)] whitespace-nowrap">
-                        {nlmId}
+                        Sec {sectionId} · {nlmId}
                       </td>
                       <td className="py-3 px-4 font-mono text-xs text-[var(--ink)] whitespace-nowrap tabular-nums">
                         CH {slo.chapterCode} · SLO {slo.sloNumber}
@@ -722,7 +1003,9 @@ export function DistributionExplorer({
                       <td className="py-3 px-4 whitespace-nowrap">
                         <button
                           type="button"
-                          onClick={() => handleSelectStudentCard(student.code)}
+                          onClick={() =>
+                            handleSelectStudentCard(sectionId, student.key)
+                          }
                           className="font-mono text-xs font-bold text-[var(--lsc-red)] hover:underline cursor-pointer bg-transparent border-0 p-0"
                         >
                           {student.code} · {student.last4}
@@ -782,62 +1065,6 @@ export function DistributionExplorer({
           </div>
         </div>
       )}
-
-      {/* Optional Expandable Reserve Pool (Remaining 63 Unassigned SLOs out of 171) */}
-      <div className="no-print mt-6">
-        <button
-          type="button"
-          aria-expanded={showUnassigned}
-          onClick={() => setShowUnassigned((v) => !v)}
-          className="inline-flex items-center gap-2 text-xs font-bold text-[var(--lsc-blue)] hover:underline bg-transparent border-0 p-0 cursor-pointer"
-        >
-          {showUnassigned ? (
-            <ChevronUp className="w-4 h-4" aria-hidden="true" />
-          ) : (
-            <ChevronDown className="w-4 h-4" aria-hidden="true" />
-          )}
-          <span>
-            {showUnassigned ? 'Hide' : 'View'} Unassigned Reserve Pool (
-            {unassignedForActiveNlm.length} remaining SLOs from the 171-SLO
-            course catalog)
-          </span>
-        </button>
-
-        {showUnassigned && (
-          <div className="mt-3 p-4 rounded-xl bg-[var(--paper)] border border-[var(--border)]">
-            <p className="text-xs text-[var(--muted)] mt-0 mb-3">
-              Because Section 1X01 has 27 students and assigns 1 SLO per student
-              per NLM period, the following SLOs are kept in the reserve catalog
-              for self-study or extra credit:
-            </p>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-72 overflow-y-auto pr-1">
-              {unassignedForActiveNlm.map((slo) => (
-                <div
-                  key={slo.id}
-                  className="p-3 rounded-lg bg-[var(--paper-2)] border border-[var(--border)] text-xs"
-                >
-                  <div className="font-mono font-bold text-[var(--muted)]">
-                    {slo.nlmId} · CH {slo.chapterCode} · SLO {slo.sloNumber} ·{' '}
-                    {slo.bloomsLevel}
-                  </div>
-                  <div className="font-semibold text-[var(--ink)] mt-0.5">
-                    {slo.statement}
-                  </div>
-                  <a
-                    href={slo.outcomeUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-[var(--lsc-blue)] font-semibold hover:underline mt-1"
-                  >
-                    <span>Study Resource</span>
-                    <ExternalLink className="w-3 h-3" aria-hidden="true" />
-                  </a>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
     </section>
   );
 }

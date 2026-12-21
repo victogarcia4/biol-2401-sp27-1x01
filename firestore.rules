@@ -38,6 +38,7 @@ service cloud.firestore {
     // --- Validation Blueprints (Synched with firebase-blueprint.json) ---
     function isValidNotebook(data) {
       return data.keys().hasAll([
+          'sectionId',
           'nlmId',
           'sloId',
           'chapterNumber',
@@ -56,6 +57,7 @@ service cloud.firestore {
           'updatedAt'
         ])
         && data.keys().hasOnly([
+          'sectionId',
           'nlmId',
           'sloId',
           'chapterNumber',
@@ -73,6 +75,8 @@ service cloud.firestore {
           'createdAt',
           'updatedAt'
         ])
+        && data.sectionId is string
+        && data.sectionId in ['1101', '1201', '1501', '1X01']
         && data.nlmId is string
         && data.nlmId in ['NLM1', 'NLM2', 'NLM3', 'NLM4']
         && data.sloId is string
@@ -140,11 +144,11 @@ service cloud.firestore {
 
       allow list: if resource.data.visibility == 'public_course';
 
-      // Create: verified user creating their own entry, or verified instructor admin
+      // Create: verified user creating an entry with canonical {sectionId}_{nlmId}_{sloId} ID
       allow create: if isVerifiedUser()
         && isValidId(notebookId)
         && isValidNotebook(incoming())
-        && notebookId == (incoming().nlmId + '_' + incoming().sloId)
+        && notebookId == (incoming().sectionId + '_' + incoming().nlmId + '_' + incoming().sloId)
         && incoming().authorUid == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
@@ -153,6 +157,7 @@ service cloud.firestore {
       allow update: if isVerifiedUser()
         && isValidId(notebookId)
         && isValidNotebook(incoming())
+        && incoming().sectionId == existing().sectionId
         && incoming().nlmId == existing().nlmId
         && incoming().sloId == existing().sloId
         && incoming().chapterNumber == existing().chapterNumber

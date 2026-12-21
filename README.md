@@ -1,23 +1,20 @@
-# BIOL 2401 Section 1X01 · NotebookLM SLO Distribution & Repository
+# BIOL 2401 (Sections 1101, 1201, 1501 & 1X01) · NotebookLM SLO Distribution & Repository
 
-An accessible, privacy-protected web portal and shared NotebookLM repository for **Lone Star College–North Harris · BIOL 2401 (Human Anatomy & Physiology I, Section 1X01 – 8W4)**.
+An English-language, WCAG 2.2 Level AA accessible web portal built for **Lone Star College–North Harris** (`BIOL 2401 — Human Anatomy & Physiology I`, **Chapters 1–12**).
 
 ## Key Features
+- **4-Section Coverage (100% of 171 SLOs):** Supports Sections **1101** (28 placeholder slots), **1201** (28 placeholder slots), **1501** (28 placeholder slots), and **1X01** (27 active anonymized students). Every student receives **1 unique SLO per NLM period** (NLM 1–4, 4 total per student), while combined across all 4 sections **171 / 171 (100%)** Chapters 1–12 SLOs are covered with zero within-section duplicates.
+- **FERPA Privacy by Design:** Zero student first/last names, emails, or full Student IDs are stored in source code, Firestore, GitHub, or Netlify builds. Students are identified solely by `Section`, `Student_X`, and the last 4 digits of their Student ID.
+- **Shared Live NotebookLM Repository (Firebase Firestore):** Students sign in with Google to publish, edit, or browse public NotebookLM links across all 4 sections (`{sectionId}_{nlmId}_{sloId}`).
+- **LSC Branding & WCAG 2.2 AA Accessibility (`Alt + A`):** Official Lone Star College–North Harris logo, Dr. Victor Garcia Martinez credits, pauseable animated course ribbons, text/spacing/contrast controls, and Atkinson Hyperlegible font toggle.
+- **GitHub & Netlify Ready:** Pre-configured with `netlify.toml` and automated private CSV scrubbing during `npm run build`.
 
-- **1 SLO per Student per NLM Period**: Each of the 27 students is randomly assigned **1 unique SLO per NLM period** (NLM 1: Ch 1–3, NLM 2: Ch 4–6, NLM 3: Ch 7–9, NLM 4: Ch 10–12 = **4 SLOs total per student**, 108 assigned SLOs drawn from the 171-SLO catalog).
-- **Shared Firebase Firestore NotebookLM Repository**: Students sign in with Google to publish, update, or manage their public NotebookLM URLs for each assigned SLO. Everyone in Section 1X01 can browse, search, filter, and open classmates' published notebooks as a shared exam study repository.
-- **FERPA Privacy by Design**: Student first names, last names, emails, and full Student IDs are never stored in Firestore or shown in the interface. Entries are attributed exclusively to `Student_X` and the last 4 digits of the Student ID.
-- **Lone Star College Identity & WCAG 2.2 Level AA Accessibility**: Official Lone Star College–North Harris logo, Dr. Victor Garcia credit band, scrolling course ribbons with Pause/Play and reduced-motion compliance, and full Accessibility & ADA drawer (`Alt + A`).
-
-## Local Development & Netlify Deployment
-
+## Development & Deployment
 ```bash
 npm install
-npm run dev
+npm run dev      # Local development server
+npm run lint     # TypeScript type-check
+npm run build    # Production build to dist/ (strips any *GradesExport*.csv)
 ```
 
-Build for production (Netlify uses `netlify.toml` automatically):
-
-```bash
-npm run build
-```
+For full migration instructions, Firebase details, and how to swap placeholder rosters (`1101`, `1201`, `1501`) with final anonymized D2L exports, see **[handoff.md](./handoff.md)**.

@@ -12,7 +12,12 @@ import {
 } from 'lucide-react';
 import {useMemo, useState} from 'react';
 import {NLM_ACTIVITIES} from '../data/slos';
-import {SECTION_INFO, STUDENTS} from '../data/students';
+import {
+  COURSE_INFO,
+  SECTIONS,
+  SECTION_BY_ID,
+  type SectionId,
+} from '../data/students';
 import type {NotebookRecord} from '../hooks/useNotebookRepository';
 import {
   NOTEBOOK_LM_TOOLS,
@@ -28,8 +33,10 @@ interface StudentSpotlightProps {
   distribution: DistributionResult;
   notebooksById: Record<string, NotebookRecord>;
   totalPublishedCount: number;
-  selectedStudentCode: string | null;
-  onSelectStudent: (code: string | null) => void;
+  activeSection: SectionId;
+  onChangeSection: (sectionId: SectionId) => void;
+  selectedStudentKey: string | null;
+  onSelectStudent: (studentKey: string | null) => void;
   onOpenSubmitModal: (assignment: SloAssignment) => void;
   onAnnounce: (msg: string) => void;
 }
@@ -38,7 +45,9 @@ export function StudentSpotlight({
   distribution,
   notebooksById,
   totalPublishedCount,
-  selectedStudentCode,
+  activeSection,
+  onChangeSection,
+  selectedStudentKey,
   onSelectStudent,
   onOpenSubmitModal,
   onAnnounce,
@@ -47,10 +56,13 @@ export function StudentSpotlight({
   const [selectedTool, setSelectedTool] = useState<NotebookLmTool>('presentation');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
+  const sectionMeta = SECTION_BY_ID[activeSection];
+  const sectionStudents = sectionMeta.students;
+
   const matchingStudents = useMemo(() => {
     const q = lookupInput.trim().toLowerCase();
-    if (!q) return STUDENTS;
-    return STUDENTS.filter((s) => {
+    if (!q) return sectionStudents;
+    return sectionStudents.filter((s) => {
       const normalized = q.replace(/^student[_\s-]*/i, '');
       return (
         s.code.toLowerCase().includes(q) ||
@@ -58,11 +70,16 @@ export function StudentSpotlight({
         String(s.index) === normalized
       );
     });
-  }, [lookupInput]);
+  }, [lookupInput, sectionStudents]);
 
-  const activeAllocation = selectedStudentCode
-    ? distribution.byStudent[selectedStudentCode] ?? null
+  const activeAllocation = selectedStudentKey
+    ? distribution.byStudentKey[selectedStudentKey] ?? null
     : null;
+
+  const selectedDropdownValue =
+    activeAllocation && activeAllocation.student.sectionId === activeSection
+      ? activeAllocation.student.key
+      : '';
 
   const copyText = async (key: string, text: string, label: string) => {
     try {
@@ -81,27 +98,30 @@ export function StudentSpotlight({
     e.preventDefault();
     if (matchingStudents.length > 0) {
       const first = matchingStudents[0];
-      onSelectStudent(first.code);
+      onSelectStudent(first.key);
       onAnnounce(
-        `Showing 4 assigned learning outcomes (1 per NLM period) for ${first.identifier}.`
+        `Showing 4 assigned learning outcomes (1 per NLM period) for Section ${first.sectionId} ${first.identifier}.`
       );
     } else {
-      onAnnounce('No student matched that Student_X code or last 4 digits.');
+      onAnnounce(
+        `No student in Section ${activeSection} matched that Student_X code or last 4 digits.`
+      );
     }
   };
 
   const copyAllStudentSlos = () => {
     if (!activeAllocation) return;
+    const st = activeAllocation.student;
     const lines = [
-      `BIOL 2401 Section ${SECTION_INFO.section} (${SECTION_INFO.termSession}) — Assigned SLOs (1 per NLM)`,
-      `Student Identifier: ${activeAllocation.student.identifier}`,
+      `${COURSE_INFO.courseCode} · Section ${st.sectionId} (${COURSE_INFO.chaptersRange}) — Assigned SLOs (1 per NLM)`,
+      `Student Identifier: ${st.identifier}${st.isPlaceholder ? ' [Placeholder Slot]' : ''}`,
       `Distribution Seed: ${distribution.seed}`,
       '',
     ];
     for (const activity of NLM_ACTIVITIES) {
       const slo = activeAllocation.byNlm[activity.id];
       if (!slo) continue;
-      const key = getNotebookKey(activity.id, slo.id);
+      const key = getNotebookKey(st.sectionId, activity.id, slo.id);
       const publishedUrl = notebooksById[key]?.notebookUrl;
       lines.push(`${activity.label} (${activity.chaptersLabel}):`);
       lines.push(
@@ -129,87 +149,135 @@ export function StudentSpotlight({
           <div className="lg:col-span-7 p-6 sm:p-8 lg:p-10 flex flex-col justify-between bg-[var(--lsc-blue)] text-white">
             <div>
               <p className="font-mono text-xs font-bold tracking-wide text-[var(--lsc-tan)] m-0">
-                Lone Star College–North Harris · {SECTION_INFO.courseCode} · Section{' '}
-                {SECTION_INFO.section} ({SECTION_INFO.termSession})
+                {COURSE_INFO.institution} · {COURSE_INFO.courseCode} · Sections
+                1101, 1201, 1501 &amp; 1X01
               </p>
               <h1
                 id="hero-title"
-                className="font-display text-3xl sm:text-4xl lg:text-[2.6rem] font-extrabold leading-[1.12] tracking-tight text-white mt-3 mb-4"
+                className="font-display text-3xl sm:text-4xl lg:text-[2.55rem] font-extrabold leading-[1.12] tracking-tight text-white mt-3 mb-4"
               >
-                NotebookLM SLO Distribution &amp; Study Repository
+                NotebookLM SLO Distribution &amp; 4-Section Study Repository
               </h1>
               <p className="text-base text-white/90 max-w-2xl leading-relaxed m-0">
-                Each student in Section 1X01 is randomly assigned{' '}
+                Across all four BIOL 2401 sections ({COURSE_INFO.chaptersRange}),
+                every student is randomly assigned{' '}
                 <strong className="text-[var(--lsc-tan)]">
                   1 unique Student Learning Outcome per NLM period
                 </strong>{' '}
-                (NLM 1–4, 4 total per student) drawn from the 171-SLO course
-                catalog. Locate your assignments using{' '}
-                <strong className="text-[var(--lsc-tan)]">Student_X</strong> and
-                the{' '}
+                (NLM 1–4, 4 total per student) while guaranteeing{' '}
+                <strong className="text-[var(--lsc-tan)]">
+                  100% coverage of all 171 SLOs
+                </strong>
+                . Select your section, locate your{' '}
+                <strong className="text-[var(--lsc-tan)]">Student_X</strong> +{' '}
                 <strong className="text-[var(--lsc-tan)]">
                   last 4 Student ID digits
                 </strong>
-                , then publish your NotebookLM links to build our shared class
-                study repository.
+                , and publish your NotebookLM links to our shared repository.
               </p>
             </div>
 
             {/* 4-Column Quantitative Coverage Bar */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-8 pt-6 border-t border-white/20">
               <div>
-                <div className="font-mono text-2xl font-bold text-white tabular-nums">
-                  {distribution.stats.totalPerStudent}
+                <div className="font-mono text-2xl font-bold text-[var(--lsc-tan)] tabular-nums">
+                  {distribution.stats.uniqueCoveredSlos}/
+                  {distribution.stats.totalCatalogSlos}
                 </div>
                 <div className="text-xs text-white/80 mt-0.5">
-                  SLOs / Student (1 per NLM)
+                  100% SLO Coverage (Ch 1–12)
                 </div>
               </div>
               <div>
                 <div className="font-mono text-2xl font-bold text-white tabular-nums">
-                  {distribution.stats.totalAssignedSlos}
+                  4
                 </div>
                 <div className="text-xs text-white/80 mt-0.5">
-                  Assigned (27 × 4 NLMs)
+                  Sections · {distribution.stats.totalStudents} Students
+                </div>
+              </div>
+              <div>
+                <div className="font-mono text-2xl font-bold text-white tabular-nums">
+                  1 / NLM
+                </div>
+                <div className="text-xs text-white/80 mt-0.5">
+                  4 SLOs / Student ({distribution.stats.totalAssignments} Total)
                 </div>
               </div>
               <div>
                 <div className="font-mono text-2xl font-bold text-[var(--lsc-tan)] tabular-nums">
-                  {totalPublishedCount}/{distribution.stats.totalAssignedSlos}
+                  {totalPublishedCount}/{distribution.stats.totalAssignments}
                 </div>
                 <div className="text-xs text-white/80 mt-0.5">
                   Published Notebooks
                 </div>
               </div>
-              <div>
-                <div className="font-mono text-2xl font-bold text-white tabular-nums">
-                  {distribution.stats.totalStudents}
-                </div>
-                <div className="text-xs text-white/80 mt-0.5">
-                  Students · Sec 1X01
-                </div>
-              </div>
             </div>
           </div>
 
-          {/* Right Interactive Student Lookup Deck */}
+          {/* Right Interactive Section + Student Lookup Deck */}
           <div className="lg:col-span-5 p-6 sm:p-8 bg-[var(--paper)] flex flex-col justify-between border-t lg:border-t-0 lg:border-l border-[var(--border)]">
             <div>
               <h2 className="font-display text-xl font-extrabold text-[var(--lsc-blue)] m-0">
                 Find Your 4 Assigned SLOs
               </h2>
-              <p className="text-sm text-[var(--muted)] mt-1.5 mb-5">
-                Search by <span className="font-mono font-semibold">Student_X</span>{' '}
-                or the last 4 digits of your Student ID to view your 1 SLO per NLM
-                period and publish your NotebookLM links.
+              <p className="text-sm text-[var(--muted)] mt-1 mb-4">
+                Choose your BIOL 2401 section, then search by{' '}
+                <span className="font-mono font-semibold">Student_X</span> or
+                the last 4 digits of your Student ID.
               </p>
+
+              {/* Section Selector */}
+              <div className="mb-4">
+                <span className="block text-xs font-bold text-[var(--ink)] mb-1.5">
+                  1. Select Your BIOL 2401 Section
+                </span>
+                <div
+                  className="grid grid-cols-4 gap-1.5"
+                  role="tablist"
+                  aria-label="Choose BIOL 2401 section"
+                >
+                  {SECTIONS.map((sec) => {
+                    const isActive = activeSection === sec.id;
+                    return (
+                      <button
+                        key={sec.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={isActive}
+                        aria-pressed={isActive}
+                        onClick={() => {
+                          onChangeSection(sec.id);
+                          setLookupInput('');
+                          onAnnounce(
+                            `Switched lookup to ${sec.label} (${sec.students.length} students).`
+                          );
+                        }}
+                        className={`px-2 py-2 min-h-[42px] rounded-lg border text-xs font-mono font-bold transition-colors cursor-pointer tabular-nums ${
+                          isActive
+                            ? 'lsc-tab-active'
+                            : 'bg-[var(--paper-2)] text-[var(--ink)] border-[var(--border-strong)] hover:bg-[var(--paper-3)]'
+                        }`}
+                      >
+                        {sec.id}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-xs text-[var(--muted)] mt-1.5 mb-0">
+                  <strong className="text-[var(--ink)]">
+                    {sectionMeta.label}:
+                  </strong>{' '}
+                  {sectionMeta.rosterNote}
+                </p>
+              </div>
 
               <form onSubmit={handleLookupSubmit} className="space-y-3" role="search">
                 <label
                   htmlFor="student-lookup-input"
                   className="block text-xs font-bold text-[var(--ink)]"
                 >
-                  Student_X or Last 4 Student ID Digits
+                  2. Student_X or Last 4 Student ID Digits (Sec {activeSection})
                 </label>
                 <div className="flex gap-2">
                   <div className="relative flex-1">
@@ -222,7 +290,11 @@ export function StudentSpotlight({
                       type="search"
                       value={lookupInput}
                       onChange={(e) => setLookupInput(e.target.value)}
-                      placeholder="e.g. Student_7 or 4379"
+                      placeholder={
+                        sectionMeta.isPlaceholder
+                          ? `e.g. Student_7 or ${activeSection.slice(0, 2)}07`
+                          : 'e.g. Student_7 or 4379'
+                      }
                       autoComplete="off"
                       className="w-full min-h-[44px] pl-9 pr-3 py-2 rounded-lg border border-[var(--border-strong)] bg-[var(--paper)] text-[var(--ink)] font-mono text-sm placeholder:font-sans placeholder:text-[var(--muted)]"
                     />
@@ -240,26 +312,30 @@ export function StudentSpotlight({
                     htmlFor="student-select-dropdown"
                     className="block text-xs font-bold text-[var(--ink)] mb-1.5"
                   >
-                    Or select from Section 1X01 roster
+                    Or select from Section {activeSection} roster
                   </label>
                   <select
                     id="student-select-dropdown"
-                    value={selectedStudentCode ?? ''}
+                    value={selectedDropdownValue}
                     onChange={(e) => {
-                      const code = e.target.value || null;
-                      onSelectStudent(code);
-                      if (code) {
-                        const alloc = distribution.byStudent[code];
-                        onAnnounce(
-                          `Selected ${alloc.student.identifier} with 4 assigned learning outcomes (1 per NLM).`
-                        );
+                      const key = e.target.value || null;
+                      onSelectStudent(key);
+                      if (key) {
+                        const alloc = distribution.byStudentKey[key];
+                        if (alloc) {
+                          onAnnounce(
+                            `Selected Section ${alloc.student.sectionId} ${alloc.student.identifier} with 4 assigned learning outcomes (1 per NLM).`
+                          );
+                        }
                       }
                     }}
                     className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-[var(--border-strong)] bg-[var(--paper)] text-[var(--ink)] font-mono text-sm"
                   >
-                    <option value="">Choose Student_X · Last 4 ID...</option>
-                    {STUDENTS.map((s) => (
-                      <option key={s.code} value={s.code}>
+                    <option value="">
+                      Choose Sec {activeSection} Student_X · Last 4 ID...
+                    </option>
+                    {sectionStudents.map((s) => (
+                      <option key={s.key} value={s.key}>
                         {s.identifier} (4 SLOs · 1 per NLM)
                       </option>
                     ))}
@@ -273,8 +349,10 @@ export function StudentSpotlight({
               <div className="flex items-center justify-between text-xs text-[var(--muted)] mb-2">
                 <span className="font-semibold">
                   {lookupInput.trim()
-                    ? `Matching students (${matchingStudents.length})`
-                    : 'Quick pick (27 anonymized students)'}
+                    ? `Sec ${activeSection} matches (${matchingStudents.length})`
+                    : `Quick pick · Sec ${activeSection} (${sectionStudents.length} ${
+                        sectionMeta.isPlaceholder ? 'placeholder' : 'anonymized'
+                      } students)`}
                 </span>
                 {lookupInput && (
                   <button
@@ -289,21 +367,22 @@ export function StudentSpotlight({
 
               {matchingStudents.length === 0 ? (
                 <p className="text-sm text-[var(--lsc-red)] font-semibold m-0 py-2">
-                  No match found. Try a number from 1–27 or your last 4 Student ID digits.
+                  No match in Section {activeSection}. Try 1–{sectionStudents.length}{' '}
+                  or your last 4 Student ID digits.
                 </p>
               ) : (
                 <div className="grid grid-cols-3 gap-1.5 max-h-36 overflow-y-auto pr-1">
                   {matchingStudents.map((student) => {
-                    const isSelected = selectedStudentCode === student.code;
+                    const isSelected = selectedStudentKey === student.key;
                     return (
                       <button
-                        key={student.code}
+                        key={student.key}
                         type="button"
                         aria-pressed={isSelected}
                         onClick={() => {
-                          onSelectStudent(student.code);
+                          onSelectStudent(student.key);
                           onAnnounce(
-                            `Showing 4 NLM assignments for ${student.identifier}.`
+                            `Showing 4 NLM assignments for Section ${student.sectionId} ${student.identifier}.`
                           );
                         }}
                         className={`px-2 py-2 min-h-[40px] rounded-lg border text-xs font-mono font-bold transition-colors cursor-pointer truncate ${
@@ -311,7 +390,7 @@ export function StudentSpotlight({
                             ? 'lsc-tab-active'
                             : 'bg-[var(--paper-2)] text-[var(--ink)] border-[var(--border)] hover:bg-[var(--paper-3)] hover:border-[var(--lsc-blue)]'
                         }`}
-                        title={`${student.code} · Last 4 ID: ${student.last4}`}
+                        title={`Section ${student.sectionId} · ${student.code} · Last 4 ID: ${student.last4}`}
                       >
                         {student.code.replace('Student_', 'S')} · {student.last4}
                       </button>
@@ -333,16 +412,28 @@ export function StudentSpotlight({
           {/* Student Banner */}
           <div className="px-6 py-5 bg-[var(--paper-2)] border-b border-[var(--border)] flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
             <div>
-              <div className="flex items-center gap-2 text-xs font-semibold text-[var(--muted)]">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[var(--muted)]">
                 <UserCheck
                   className="w-4 h-4 text-[var(--lsc-blue)] shrink-0"
                   aria-hidden="true"
                 />
-                <span>Personal Assignment Sheet (1 SLO per NLM Period)</span>
+                <span>
+                  Section {activeAllocation.student.sectionId} · Personal
+                  Assignment Sheet (1 SLO per NLM)
+                </span>
+                {activeAllocation.student.isPlaceholder && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="text-[var(--lsc-red)] font-bold">
+                      Placeholder Slot (Pending Final D2L Roster)
+                    </span>
+                  </>
+                )}
                 <span aria-hidden="true">·</span>
                 <span className="font-mono">Seed: {distribution.seed}</span>
               </div>
               <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-[var(--lsc-blue)] mt-1 mb-0">
+                Sec {activeAllocation.student.sectionId} ·{' '}
                 {activeAllocation.student.code}{' '}
                 <span className="font-mono text-xl sm:text-2xl text-[var(--lsc-red)]">
                   · ID ****{activeAllocation.student.last4}
@@ -421,17 +512,19 @@ export function StudentSpotlight({
               const slo = activeAllocation.byNlm[activity.id];
               if (!slo) return null;
 
-              const notebookKey = getNotebookKey(activity.id, slo.id);
+              const st = activeAllocation.student;
+              const notebookKey = getNotebookKey(st.sectionId, activity.id, slo.id);
               const existingRecord = notebooksById[notebookKey] ?? null;
               const assignment: SloAssignment = {
                 notebookKey,
+                sectionId: st.sectionId,
                 slo,
-                student: activeAllocation.student,
+                student: st,
                 nlmId: activity.id,
               };
 
-              const titleKey = `title-${slo.id}`;
-              const promptKey = `prompt-${slo.id}-${selectedTool}`;
+              const titleKey = `title-${notebookKey}`;
+              const promptKey = `prompt-${notebookKey}-${selectedTool}`;
               const promptText = buildNotebookPrompt(selectedTool, slo.statement);
 
               return (

@@ -8,6 +8,7 @@ import {NotebookRepository} from './components/NotebookRepository';
 import {NotebookSubmissionModal} from './components/NotebookSubmissionModal';
 import {StudentSpotlight} from './components/StudentSpotlight';
 import {SectionRibbon, TopRibbon} from './components/TopRibbon';
+import type {SectionId} from './data/students';
 import {useAccessibility} from './hooks/useAccessibility';
 import {useNotebookRepository} from './hooks/useNotebookRepository';
 import {
@@ -17,16 +18,18 @@ import {
 } from './utils/distribution';
 
 const MID_RIBBON_ITEMS = [
+  '4 Sections Combined = 100% Coverage of All 171 SLOs (Chapters 1–12)',
   '1 Assigned SLO per Student per NLM Period (4 Total per Student)',
-  'Phase 1: Locate Your SLO & Rename NotebookLM',
+  'Phase 1: Locate Your Section & SLO, Then Rename NotebookLM',
   'Phase 2: Upload BIOL 240X Material + 2–3 Vetted YouTube Links',
   'Approved Channels: Khan Academy · Amoeba Sisters · Crash Course',
-  'Phase 3: Generate Shorter Version & Publish Link to Class Repository',
+  'Phase 3: Generate Shorter Version & Publish Link to 4-Section Repository',
 ];
 
 export default function App() {
   const [liveMessage, setLiveMessage] = useState('');
-  const [selectedStudentCode, setSelectedStudentCode] = useState<string | null>(
+  const [activeSection, setActiveSection] = useState<SectionId>('1X01');
+  const [selectedStudentKey, setSelectedStudentKey] = useState<string | null>(
     null
   );
   const [modalAssignment, setModalAssignment] = useState<SloAssignment | null>(
@@ -54,14 +57,28 @@ export default function App() {
     const nextSeed = generateRandomSeed();
     setSeed(nextSeed);
     announce(
-      `Generated preview distribution with seed ${nextSeed}. Each of the 27 students received 1 unique SLO per NLM period.`
+      `Generated 4-section preview distribution with seed ${nextSeed}. All 171 Chapters 1–12 SLOs remain 100% covered.`
     );
   }, [announce]);
 
   const handleResetOfficialSeed = useCallback(() => {
     setSeed(repo.publishedSeed);
-    announce(`Restored official Section 1X01 seed ${repo.publishedSeed}.`);
+    announce(`Restored official 4-section seed ${repo.publishedSeed}.`);
   }, [repo.publishedSeed, announce]);
+
+  const handleSelectStudentFromMatrix = useCallback(
+    (sectionId: SectionId, studentKey: string) => {
+      setActiveSection(sectionId);
+      setSelectedStudentKey(studentKey);
+      const alloc = distribution.byStudentKey[studentKey];
+      if (alloc) {
+        announce(
+          `Opened personal assignment sheet for Section ${sectionId} ${alloc.student.identifier}.`
+        );
+      }
+    },
+    [distribution, announce]
+  );
 
   const activeModalRecord = modalAssignment
     ? repo.notebooksById[modalAssignment.notebookKey] ?? null
@@ -100,8 +117,10 @@ export default function App() {
           distribution={distribution}
           notebooksById={repo.notebooksById}
           totalPublishedCount={repo.notebookList.length}
-          selectedStudentCode={selectedStudentCode}
-          onSelectStudent={setSelectedStudentCode}
+          activeSection={activeSection}
+          onChangeSection={setActiveSection}
+          selectedStudentKey={selectedStudentKey}
+          onSelectStudent={setSelectedStudentKey}
           onOpenSubmitModal={setModalAssignment}
           onAnnounce={announce}
         />
@@ -137,15 +156,15 @@ export default function App() {
           onReshuffle={handleReshuffle}
           onResetOfficialSeed={handleResetOfficialSeed}
           onPublishOfficialSeed={repo.publishOfficialSeed}
-          selectedStudentCode={selectedStudentCode}
-          onSelectStudent={setSelectedStudentCode}
+          selectedStudentKey={selectedStudentKey}
+          onSelectStudentFromMatrix={handleSelectStudentFromMatrix}
           onOpenSubmitModal={setModalAssignment}
           onAnnounce={announce}
         />
 
         <CreatorGuide
           distribution={distribution}
-          selectedStudentCode={selectedStudentCode}
+          selectedStudentKey={selectedStudentKey}
           onAnnounce={announce}
         />
       </main>

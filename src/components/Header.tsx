@@ -17,7 +17,7 @@ export function Header({
         {/* Zone 1: Official Lone Star College–North Harris Logo Lockup */}
         <a
           href="#main-content"
-          aria-label="Lone Star College–North Harris BIOL 2401 Section 1X01 home"
+          aria-label="Lone Star College–North Harris BIOL 2401 4-Section Portal home"
           className="inline-flex items-center gap-3 whitespace-nowrap shrink-0 no-underline hover:opacity-95 transition-opacity"
         >
           <span className="inline-flex items-center bg-[#163667] rounded-md px-2 py-1 shrink-0">
@@ -31,7 +31,7 @@ export function Header({
             />
           </span>
           <span className="font-display font-extrabold text-base sm:text-lg tracking-tight text-[var(--lsc-blue)]">
-            BIOL 2401 · 1X01
+            BIOL 2401 · 4 Sections
           </span>
         </a>
 

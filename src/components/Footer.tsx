@@ -1,5 +1,5 @@
 import {ExternalLink} from 'lucide-react';
-import {SECTION_INFO} from '../data/students';
+import {COURSE_INFO} from '../data/students';
 
 interface FooterProps {
   onOpenAccessibility: () => void;
@@ -25,14 +25,14 @@ export function Footer({onOpenAccessibility}: FooterProps) {
             />
             <div>
               <p className="text-xs font-mono font-bold text-[var(--muted)] m-0">
-                Created by · {SECTION_INFO.courseCode} · Section{' '}
-                {SECTION_INFO.section} ({SECTION_INFO.termSession})
+                Created by · {COURSE_INFO.courseCode} · Sections 1101, 1201,
+                1501 &amp; 1X01 ({COURSE_INFO.chaptersRange})
               </p>
               <p className="font-display text-xl font-extrabold text-[var(--lsc-blue)] mt-0.5 mb-0">
-                {SECTION_INFO.instructorName}
+                {COURSE_INFO.instructorName}
               </p>
               <p className="text-sm text-[var(--muted)] mt-0.5 mb-0">
-                {SECTION_INFO.instructorRole}
+                {COURSE_INFO.instructorRole}
               </p>
             </div>
           </div>

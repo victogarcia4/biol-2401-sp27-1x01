@@ -2,9 +2,14 @@
   "entities": {
     "NotebookEntry": {
       "title": "NotebookEntry",
-      "description": "A published public NotebookLM repository entry linked to a specific assigned BIOL 2401 Section 1X01 Student Learning Outcome. Stores zero student PII (no names or emails).",
+      "description": "A published public NotebookLM repository entry linked to a specific BIOL 2401 section (1101, 1201, 1501, or 1X01) and assigned Student Learning Outcome (Chapters 1-12). Stores zero student PII (no names or emails).",
       "type": "object",
       "properties": {
+        "sectionId": {
+          "type": "string",
+          "enum": ["1101", "1201", "1501", "1X01"],
+          "description": "BIOL 2401 course section identifier."
+        },
         "nlmId": {
           "type": "string",
           "enum": ["NLM1", "NLM2", "NLM3", "NLM4"],
@@ -49,7 +54,7 @@
           "minLength": 9,
           "maxLength": 12,
           "pattern": "^Student_[0-9]{1,2}$",
-          "description": "Anonymized student code (Student_1 through Student_27)."
+          "description": "Anonymized student code (Student_1 through Student_28)."
         },
         "studentLast4": {
           "type": "string",
@@ -99,6 +104,7 @@
         }
       },
       "required": [
+        "sectionId",
         "nlmId",
         "sloId",
         "chapterNumber",
@@ -119,7 +125,7 @@
     },
     "CourseConfig": {
       "title": "CourseConfig",
-      "description": "Instructor-published official distribution seed for Section 1X01.",
+      "description": "Instructor-published official distribution seed for BIOL 2401 across all 4 sections.",
       "type": "object",
       "properties": {
         "officialSeed": {
@@ -127,7 +133,7 @@
           "minLength": 4,
           "maxLength": 80,
           "pattern": "^[a-zA-Z0-9_\\-]+$",
-          "description": "Active deterministic seed used for Section 1X01 SLO assignment."
+          "description": "Active deterministic seed used for 4-section 171-SLO assignment."
         },
         "visibility": {
           "type": "string",
@@ -169,7 +175,7 @@
   "firestore": {
     "/notebooks/{notebookId}": {
       "schema": {"$ref": "#/entities/NotebookEntry"},
-      "description": "Shared BIOL 2401 Section 1X01 NotebookLM repository entries keyed by {nlmId}_{sloId}."
+      "description": "Shared 4-section BIOL 2401 NotebookLM repository entries keyed by {sectionId}_{nlmId}_{sloId}."
     },
     "/settings/{settingId}": {
       "schema": {"$ref": "#/entities/CourseConfig"},

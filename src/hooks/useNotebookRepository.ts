@@ -15,7 +15,11 @@ import {
 } from 'firebase/firestore';
 import {useCallback, useEffect, useMemo, useState} from 'react';
 import type {BloomsLevel, NlmActivityId, SloItem} from '../data/slos';
-import {SECTION_INFO, type AnonymizedStudent} from '../data/students';
+import {
+  COURSE_INFO,
+  type AnonymizedStudent,
+  type SectionId,
+} from '../data/students';
 import {
   ADMIN_EMAIL,
   OperationType,
@@ -29,6 +33,7 @@ import {getNotebookKey, type NotebookLmTool} from '../utils/distribution';
 
 export interface NotebookRecord {
   id: string;
+  sectionId: SectionId;
   nlmId: NlmActivityId;
   sloId: string;
   chapterNumber: number;
@@ -48,6 +53,7 @@ export interface NotebookRecord {
 }
 
 export interface SaveNotebookInput {
+  sectionId: SectionId;
   nlmId: NlmActivityId;
   slo: SloItem;
   student: AnonymizedStudent;
@@ -63,6 +69,8 @@ const ALLOWED_DELIVERABLES: NotebookLmTool[] = [
   'audio',
   'infographic',
 ];
+
+const VALID_SECTIONS: SectionId[] = ['1101', '1201', '1501', '1X01'];
 
 function sanitizeUrl(raw: string): string {
   return raw.trim().slice(0, 500);
@@ -112,7 +120,7 @@ export function useNotebookRepository(onAnnounce?: (msg: string) => void) {
   const [loadingNotebooks, setLoadingNotebooks] = useState(true);
   const [repoError, setRepoError] = useState<string | null>(null);
   const [publishedSeed, setPublishedSeed] = useState<string>(
-    SECTION_INFO.officialSeed
+    COURSE_INFO.officialSeed
   );
 
   // Track Firebase Auth state and instructor/admin privilege
@@ -151,7 +159,7 @@ export function useNotebookRepository(onAnnounce?: (msg: string) => void) {
           }
         }
       } catch {
-        // Default to SECTION_INFO.officialSeed if not yet published
+        // Default to COURSE_INFO.officialSeed if not yet published
       }
     }
     void loadCourseConfig();
@@ -160,13 +168,13 @@ export function useNotebookRepository(onAnnounce?: (msg: string) => void) {
     };
   }, []);
 
-  // Live subscription to shared public NotebookLM repository (bounded query)
+  // Live subscription to shared 4-section public NotebookLM repository (bounded query)
   useEffect(() => {
     const path = 'notebooks';
     const q = query(
       collection(db, path),
       where('visibility', '==', 'public_course'),
-      limit(150)
+      limit(500)
     );
 
     const unsubscribe = onSnapshot(
@@ -175,8 +183,15 @@ export function useNotebookRepository(onAnnounce?: (msg: string) => void) {
         const map: Record<string, NotebookRecord> = {};
         snapshot.forEach((docSnap) => {
           const data = docSnap.data();
-          map[docSnap.id] = {
+          const secId: SectionId = VALID_SECTIONS.includes(data.sectionId)
+            ? data.sectionId
+            : '1X01';
+          const normalizedKey = docSnap.id.startsWith(`${secId}_`)
+            ? docSnap.id
+            : `${secId}_${docSnap.id}`;
+          const rec: NotebookRecord = {
             id: docSnap.id,
+            sectionId: secId,
             nlmId: data.nlmId,
             sloId: data.sloId,
             chapterNumber: data.chapterNumber,
@@ -196,6 +211,7 @@ export function useNotebookRepository(onAnnounce?: (msg: string) => void) {
             createdAt: data.createdAt ?? null,
             updatedAt: data.updatedAt ?? null,
           };
+          map[normalizedKey] = rec;
         });
         setNotebooksById(map);
         setLoadingNotebooks(false);
@@ -220,7 +236,9 @@ export function useNotebookRepository(onAnnounce?: (msg: string) => void) {
   const signIn = useCallback(async () => {
     try {
       await signInWithGoogle();
-      onAnnounce?.('Signed in with Google. You can now submit or update your NotebookLM links.');
+      onAnnounce?.(
+        'Signed in with Google. You can now submit or update your NotebookLM links.'
+      );
     } catch (err) {
       const msg =
         err instanceof Error && err.message.includes('popup-closed-by-user')
@@ -239,14 +257,20 @@ export function useNotebookRepository(onAnnounce?: (msg: string) => void) {
   const saveNotebook = useCallback(
     async (input: SaveNotebookInput) => {
       if (!user || !user.emailVerified) {
-        throw new Error('Please sign in with a verified Google account to publish your NotebookLM link.');
+        throw new Error(
+          'Please sign in with a verified Google account to publish your NotebookLM link.'
+        );
       }
       const urlError = validateNotebookUrl(input.notebookUrl);
       if (urlError) {
         throw new Error(urlError);
       }
 
-      const notebookId = getNotebookKey(input.nlmId, input.slo.id);
+      const notebookId = getNotebookKey(
+        input.sectionId,
+        input.nlmId,
+        input.slo.id
+      );
       const docPath = `notebooks/${notebookId}`;
       const docRef = doc(db, 'notebooks', notebookId);
       const existing = notebooksById[notebookId];
@@ -269,10 +293,11 @@ export function useNotebookRepository(onAnnounce?: (msg: string) => void) {
             updatedAt: serverTimestamp(),
           });
           onAnnounce?.(
-            `Updated NotebookLM repository link for ${input.slo.id} (${input.student.identifier}).`
+            `Updated NotebookLM link for Section ${input.sectionId} · ${input.slo.id}.`
           );
         } else {
           await setDoc(docRef, {
+            sectionId: input.sectionId,
             nlmId: input.nlmId,
             sloId: input.slo.id,
             chapterNumber: input.slo.chapterNumber,
@@ -291,7 +316,7 @@ export function useNotebookRepository(onAnnounce?: (msg: string) => void) {
             updatedAt: serverTimestamp(),
           });
           onAnnounce?.(
-            `Published NotebookLM link for ${input.slo.id} (${input.student.identifier}) to the shared class repository.`
+            `Published NotebookLM link for Section ${input.sectionId} · ${input.slo.id} to the shared class repository.`
           );
         }
       } catch (error) {
@@ -312,19 +337,23 @@ export function useNotebookRepository(onAnnounce?: (msg: string) => void) {
   );
 
   const removeNotebook = useCallback(
-    async (notebookId: string) => {
+    async (notebookKey: string) => {
       if (!user || !user.emailVerified) {
         throw new Error('Please sign in first.');
       }
-      const existing = notebooksById[notebookId];
+      const existing = notebooksById[notebookKey];
       if (!existing) return;
       if (existing.authorUid !== user.uid && !isAdmin) {
-        throw new Error('Only the original submitter or instructor can remove this link.');
+        throw new Error(
+          'Only the original submitter or instructor can remove this link.'
+        );
       }
-      const docPath = `notebooks/${notebookId}`;
+      const docPath = `notebooks/${existing.id}`;
       try {
-        await deleteDoc(doc(db, 'notebooks', notebookId));
-        onAnnounce?.(`Removed NotebookLM link for ${existing.sloId}.`);
+        await deleteDoc(doc(db, 'notebooks', existing.id));
+        onAnnounce?.(
+          `Removed NotebookLM link for Section ${existing.sectionId} · ${existing.sloId}.`
+        );
       } catch (error) {
         handleFirestoreError(error, OperationType.DELETE, docPath);
       }
@@ -335,9 +364,14 @@ export function useNotebookRepository(onAnnounce?: (msg: string) => void) {
   const publishOfficialSeed = useCallback(
     async (nextSeed: string) => {
       if (!user || !isAdmin) {
-        throw new Error('Only the course instructor can publish the official section seed.');
+        throw new Error(
+          'Only the course instructor can publish the official course seed.'
+        );
       }
-      const cleanSeed = nextSeed.trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 80);
+      const cleanSeed = nextSeed
+        .trim()
+        .replace(/[^a-zA-Z0-9_-]/g, '')
+        .slice(0, 80);
       if (cleanSeed.length < 4) {
         throw new Error('Seed must be at least 4 alphanumeric characters.');
       }
@@ -360,7 +394,9 @@ export function useNotebookRepository(onAnnounce?: (msg: string) => void) {
           });
         }
         setPublishedSeed(cleanSeed);
-        onAnnounce?.(`Published official Section 1X01 seed ${cleanSeed} to database.`);
+        onAnnounce?.(
+          `Published official 4-section seed ${cleanSeed} to database.`
+        );
       } catch (error) {
         handleFirestoreError(error, OperationType.WRITE, docPath);
       }
@@ -370,21 +406,25 @@ export function useNotebookRepository(onAnnounce?: (msg: string) => void) {
 
   const notebookList = useMemo(
     () =>
-      Object.values(notebooksById).sort((a, b) =>
-        a.chapterNumber !== b.chapterNumber
-          ? a.chapterNumber - b.chapterNumber
-          : a.sloId.localeCompare(b.sloId)
-      ),
+      Object.values(notebooksById).sort((a, b) => {
+        if (a.chapterNumber !== b.chapterNumber) {
+          return a.chapterNumber - b.chapterNumber;
+        }
+        if (a.sloId !== b.sloId) {
+          return a.sloId.localeCompare(b.sloId);
+        }
+        return a.sectionId.localeCompare(b.sectionId);
+      }),
     [notebooksById]
   );
 
   const notebookLinksMap = useMemo(() => {
     const out: Record<string, string> = {};
-    for (const item of notebookList) {
-      out[item.id] = item.notebookUrl;
+    for (const [key, item] of Object.entries(notebooksById)) {
+      out[key] = item.notebookUrl;
     }
     return out;
-  }, [notebookList]);
+  }, [notebooksById]);
 
   return {
     user,

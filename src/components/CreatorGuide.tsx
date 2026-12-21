@@ -10,11 +10,11 @@ import {
 
 interface CreatorGuideProps {
   distribution: DistributionResult;
-  selectedStudentCode: string | null;
+  selectedStudentKey: string | null;
   onAnnounce: (msg: string) => void;
 }
 
-const CHECKLIST_STORAGE_KEY = 'biol2401-1x01-nlm-steps-v1';
+const CHECKLIST_STORAGE_KEY = 'biol2401-4sec-nlm-steps-v1';
 
 interface GuideStep {
   step: number;
@@ -91,7 +91,7 @@ const GUIDE_STEPS: GuideStep[] = [
 
 export function CreatorGuide({
   distribution,
-  selectedStudentCode,
+  selectedStudentKey,
   onAnnounce,
 }: CreatorGuideProps) {
   const [completedSteps, setCompletedSteps] = useState<number[]>(() => {
@@ -109,10 +109,14 @@ export function CreatorGuide({
   const [selectedSloId, setSelectedSloId] = useState<string>(SLOS[0].id);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
 
+  const selectedAlloc = selectedStudentKey
+    ? distribution.byStudentKey[selectedStudentKey] ?? null
+    : null;
+
   const studentSlos = useMemo(() => {
-    if (!selectedStudentCode) return SLOS;
-    return distribution.byStudent[selectedStudentCode]?.all ?? SLOS;
-  }, [distribution, selectedStudentCode]);
+    if (!selectedAlloc) return SLOS;
+    return selectedAlloc.all;
+  }, [selectedAlloc]);
 
   // Keep selected SLO synced when user switches selected student
   useEffect(() => {
@@ -305,9 +309,9 @@ export function CreatorGuide({
             </h3>
           </div>
           <p className="text-xs text-[var(--muted)] m-0">
-            {selectedStudentCode
-              ? `Filtered to ${distribution.byStudent[selectedStudentCode]?.student.identifier}'s assigned SLOs`
-              : 'Select your Student_X above to load only your personal SLOs, or pick any of the 171 SLOs below.'}
+            {selectedAlloc
+              ? `Filtered to Section ${selectedAlloc.student.sectionId} · ${selectedAlloc.student.identifier}'s 4 assigned SLOs`
+              : 'Select your Section & Student_X above to load only your 4 personal SLOs, or pick any of the 171 SLOs below.'}
           </p>
         </div>
 
